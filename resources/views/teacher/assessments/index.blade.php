@@ -910,7 +910,7 @@
                     };
                 }
 
-                const maxScoreRaw = $input.data('max-score');
+                const maxScoreRaw = $input.attr('data-max-score');
                 const maxScoreText = maxScoreRaw === undefined || maxScoreRaw === null ? '' : String(maxScoreRaw)
                     .trim();
                 if (maxScoreText !== '') {
@@ -1551,6 +1551,8 @@
             function updateAssessmentInputsState(assessmentId, maxScoreValue) {
                 const $relatedGrades = $(`.grade-input[data-assessment-id="${assessmentId}"]`);
 
+                if ($relatedGrades.length === 0) return;
+
                 const quarterNumber = parseInt($relatedGrades.first().data('quarter'), 10);
                 if (isQuarterLocked(quarterNumber)) {
                     // Let blade handle the readonly state visually
@@ -1701,7 +1703,9 @@
                         }
 
                         const value = parseFloat(rawValue);
-                        const maxScore = parseFloat($(this).data('max-score'));
+                        // SAFELY retrieve maxScore fallback to 0
+                        const maxScoreAttr = $(this).attr('data-max-score');
+                        let maxScore = maxScoreAttr !== undefined ? parseFloat(maxScoreAttr) : 0;
 
                         if (Number.isNaN(value) || Number.isNaN(maxScore) || maxScore <= 0) {
                             return;
@@ -2355,7 +2359,7 @@
                 rows.forEach((rowText, rowIndex) => {
                     // First try splitting by tabs (standard Excel/Sheets format)
                     let columns = rowText.split('\t');
-                    
+
                     // Fallback: if no tabs found, try splitting by whitespace
                     if (columns.length === 1 && columns[0].includes(' ')) {
                         columns = columns[0].trim().split(/\s+/);
