@@ -134,22 +134,19 @@
             $riskCalibrationMeta ?? [];
             $showHonors = (bool) ($canViewHonors ?? false);
             $calibrationNote =
-                $riskCalibrationMeta['note'] ?? 'Risk labels and percentages came from model prediction';
+                $riskCalibrationMeta['note'] ?? 'MTSS Tier labels and forecasted attendance derived from regression model with dynamic data-driven thresholds.';
             $currentRiskRows = $featureTables['table1']['data'] ?? [];
             $highRiskCount = 0;
             $mediumRiskCount = 0;
             $lowRiskCount = 0;
 
             foreach ($currentRiskRows as $riskRow) {
-                $riskCategory = strtolower(
-                    (string) ($riskRow['Display_Risk_Category'] ??
-                        ($riskRow['Display_Risk_Label'] ?? ($riskRow['Risk_Label'] ?? 'low'))),
-                );
-                $riskCategory = $riskCategory === 'mid' ? 'medium' : $riskCategory;
+                $label = (string) ($riskRow['Risk_Label'] ?? 'low');
+                $labelLower = strtolower($label);
 
-                if ($riskCategory === 'high') {
+                if (str_contains($labelLower, 'high') || str_contains($label, 'Tier 3')) {
                     $highRiskCount++;
-                } elseif ($riskCategory === 'medium') {
+                } elseif (str_contains($labelLower, 'medium') || str_contains($label, 'Tier 2') || $labelLower === 'mid') {
                     $mediumRiskCount++;
                 } else {
                     $lowRiskCount++;
@@ -201,6 +198,66 @@
                 </p>
             </div>
         </div>
+
+        @php
+            $t1Meta = $mtssMeta['table1'] ?? null;
+            $t3Meta = $mtssMeta['table3'] ?? null;
+        @endphp
+        @if ($t1Meta || $t3Meta)
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card shadow-sm">
+                    <div class="card-header py-3 section-header">
+                        <h6 class="m-0 fw-bold">Threshold Guideline (Based on Forecasted Attendance)</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            @if ($t1Meta)
+                            <div class="col-md-6">
+                                <p class="fw-semibold mb-2 small text-uppercase text-muted">Current Month Thresholds</p>
+                                <p class="text-muted small mb-2">Top driver: <strong>{{ $t1Meta['top_feature'] ?? 'N/A' }}</strong></p>
+                                <div class="d-flex flex-column gap-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-success" style="min-width: 110px;">Low Risk (Tier 1)</span>
+                                        <span class="small text-muted">Forecasted Att. Above {{ number_format($t1Meta['medium_upper'] ?? 0, 1) }}%</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-warning text-dark" style="min-width: 110px;">Medium Risk (Tier 2)</span>
+                                        <span class="small text-muted">Forecasted Att. {{ number_format($t1Meta['solid_threshold'] ?? 0, 1) }}% – {{ number_format($t1Meta['medium_upper'] ?? 0, 1) }}%</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-danger" style="min-width: 110px;">High Risk (Tier 3)</span>
+                                        <span class="small text-muted">Forecasted Att. {{ number_format($t1Meta['solid_threshold'] ?? 0, 1) }}% and below</span>
+                                    </div>
+                                </div>
+                            </div>
+                            @endif
+                            @if ($t3Meta)
+                            <div class="col-md-6">
+                                <p class="fw-semibold mb-2 small text-uppercase text-muted">Next Month Thresholds</p>
+                                <p class="text-muted small mb-2">Top driver: <strong>{{ $t3Meta['top_feature'] ?? 'N/A' }}</strong></p>
+                                <div class="d-flex flex-column gap-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-success" style="min-width: 110px;">Low Risk (Tier 1)</span>
+                                        <span class="small text-muted">Forecasted Att. Above {{ number_format($t3Meta['medium_upper'] ?? 0, 1) }}%</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-warning text-dark" style="min-width: 110px;">Medium Risk (Tier 2)</span>
+                                        <span class="small text-muted">Forecasted Att. {{ number_format($t3Meta['solid_threshold'] ?? 0, 1) }}% – {{ number_format($t3Meta['medium_upper'] ?? 0, 1) }}%</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-danger" style="min-width: 110px;">High Risk (Tier 3)</span>
+                                        <span class="small text-muted">Forecasted Att. {{ number_format($t3Meta['solid_threshold'] ?? 0, 1) }}% and below</span>
+                                    </div>
+                                </div>
+                            </div>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endif
 
         <div class="card shadow-sm mb-3">
             <div class="card-header honors-toggle-header section-header d-flex justify-content-between align-items-center">
@@ -460,7 +517,7 @@
                             Student Risk Monitoring
                         </h6>
                         <span class="badge bg-light text-dark border">
-                            Risk label + probability
+                            MTSS Tier + Forecast %
                         </span>
                     </div>
                     <div class="card-body">
@@ -537,7 +594,7 @@
                                             <thead class="table-light">
                                                 <tr>
                                                     <th>Student Name</th>
-                                                    <th class="text-center" style="width: 220px;">Risk Level</th>
+                                                    <th class="text-center" style="width: 280px;">Forecasted Attendance</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -545,19 +602,16 @@
                                                     @php
                                                         $displayRiskLabel =
                                                             $row['Display_Risk_Label'] ?? ($row['Risk_Label'] ?? 'Low');
-                                                        $displayRiskLabel =
-                                                            $displayRiskLabel === 'Mid' ? 'Medium' : $displayRiskLabel;
-                                                        $displayRiskPct =
-                                                            (float) ($row['display_prob_highrisk_pct'] ??
-                                                                ($row['Prob_HighRisk_pct'] ?? 0));
+                                                        $forecastAtt =
+                                                            (float) ($row['Forecast_Att_pct'] ?? (100.0 - (float) ($row['Risk_Score'] ?? 0)));
                                                         $riskCategory = strtolower(
                                                             $row['Display_Risk_Category'] ?? $displayRiskLabel,
                                                         );
                                                         $riskCategory =
                                                             $riskCategory === 'mid' ? 'medium' : $riskCategory;
-                                                        $riskBadge = match ($displayRiskLabel) {
-                                                            'High' => 'bg-danger',
-                                                            'Medium' => 'bg-warning text-dark',
+                                                        $riskBadge = match (true) {
+                                                            str_contains($riskCategory, 'high') || str_contains($displayRiskLabel, 'High') => 'bg-danger',
+                                                            str_contains($riskCategory, 'medium') || str_contains($displayRiskLabel, 'Medium') => 'bg-warning text-dark',
                                                             default => 'bg-success',
                                                         };
                                                     @endphp
@@ -566,10 +620,11 @@
                                                             <strong>{{ $row['Name'] ?? '—' }}</strong>
                                                         </td>
                                                         <td class="text-center">
-                                                            <span class="badge {{ $riskBadge }}">
+                                                            <span class="badge {{ $riskBadge }} mb-1">
                                                                 {{ $displayRiskLabel }}
-                                                                ({{ number_format($displayRiskPct, 1) }}%)
                                                             </span>
+                                                            <br>
+                                                            <small class="text-muted">{{ number_format($forecastAtt, 1) }}% forecast</small>
                                                         </td>
                                                     </tr>
                                                 @endforeach
@@ -624,7 +679,7 @@
                                             <thead class="table-light">
                                                 <tr>
                                                     <th>Student Name</th>
-                                                    <th class="text-center" style="width: 220px;">Predicted Risk</th>
+                                                    <th class="text-center" style="width: 280px;">Forecasted Attendance</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -632,19 +687,16 @@
                                                     @php
                                                         $displayRiskLabel =
                                                             $row['Display_Risk_Label'] ?? ($row['Risk_Label'] ?? 'Low');
-                                                        $displayRiskLabel =
-                                                            $displayRiskLabel === 'Mid' ? 'Medium' : $displayRiskLabel;
-                                                        $displayRiskPct =
-                                                            (float) ($row['display_prob_highrisk_pct'] ??
-                                                                ($row['Prob_HighRisk_pct'] ?? 0));
+                                                        $forecastAtt =
+                                                            (float) ($row['Forecast_Att_pct'] ?? (100.0 - (float) ($row['Risk_Score'] ?? 0)));
                                                         $riskCategory = strtolower(
                                                             $row['Display_Risk_Category'] ?? $displayRiskLabel,
                                                         );
                                                         $riskCategory =
                                                             $riskCategory === 'mid' ? 'medium' : $riskCategory;
-                                                        $riskBadge = match ($displayRiskLabel) {
-                                                            'High' => 'bg-danger',
-                                                            'Medium' => 'bg-warning text-dark',
+                                                        $riskBadge = match (true) {
+                                                            str_contains($riskCategory, 'high') || str_contains($displayRiskLabel, 'High') => 'bg-danger',
+                                                            str_contains($riskCategory, 'medium') || str_contains($displayRiskLabel, 'Medium') => 'bg-warning text-dark',
                                                             default => 'bg-success',
                                                         };
                                                     @endphp
@@ -653,10 +705,11 @@
                                                             <strong>{{ $row['Name'] ?? '—' }}</strong>
                                                         </td>
                                                         <td class="text-center">
-                                                            <span class="badge {{ $riskBadge }}">
+                                                            <span class="badge {{ $riskBadge }} mb-1">
                                                                 {{ $displayRiskLabel }}
-                                                                ({{ number_format($displayRiskPct, 1) }}%)
                                                             </span>
+                                                            <br>
+                                                            <small class="text-muted">{{ number_format($forecastAtt, 1) }}% forecast</small>
                                                         </td>
                                                     </tr>
                                                 @endforeach

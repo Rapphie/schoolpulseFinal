@@ -233,6 +233,7 @@ class AnalyticsController extends Controller
     {
         return [
             'featureTables' => null,
+            'mtss_meta' => null,
             'recognitionTop5' => [],
             'honorsSummary' => $this->buildHonorsSummary([]),
             'interventionQueue' => [],
@@ -247,13 +248,13 @@ class AnalyticsController extends Controller
     {
         $payloadStartedAt = microtime(true);
         $riskCalibrationMeta = [
-            'method' => 'python_label_raw_probability',
+            'method' => 'regression_mtss_surrogate_tree',
             'display_range' => ['min' => 0.0, 'max' => 100.0],
             'thresholds' => [
                 'high' => self::RISK_HIGH_THRESHOLD,
                 'medium' => self::RISK_MEDIUM_THRESHOLD,
             ],
-            'note' => 'Risk labels and percentages follow Python model output.',
+            'note' => 'MTSS Tier labels and forecasted attendance derived from regression model with dynamic data-driven thresholds.',
         ];
 
         $pythonStartedAt = microtime(true);
@@ -333,6 +334,7 @@ class AnalyticsController extends Controller
 
         return [
             'featureTables' => $featureTables,
+            'mtssMeta' => $featureTables['mtss_meta'] ?? null,
             'recognitionTop5' => $recognitionTop5,
             'honorsSummary' => $honorsSummary,
             'interventionQueue' => $interventionQueue,
@@ -435,11 +437,13 @@ class AnalyticsController extends Controller
         }
 
         foreach ($rows as $index => $row) {
-            $rawRisk = $this->toFloat($row['Prob_HighRisk_pct'] ?? null, 1) ?? 0.0;
+            $rawRisk = $this->toFloat($row['Risk_Score'] ?? ($row['Prob_HighRisk_pct'] ?? null), 1) ?? 0.0;
+            $forecastAtt = $this->toFloat($row['Forecast_Att_pct'] ?? null, 1) ?? 0.0;
             $normalizedLabel = $this->normalizeRiskLabel($row['Risk_Label'] ?? null, $rawRisk);
 
             $rows[$index]['raw_prob_highrisk_pct'] = round($rawRisk, 1);
             $rows[$index]['display_prob_highrisk_pct'] = round($rawRisk, 1);
+            $rows[$index]['Forecast_Att_pct'] = round($forecastAtt, 1);
             $rows[$index]['Display_Risk_Label'] = $normalizedLabel;
             $rows[$index]['Display_Risk_Category'] = strtolower($normalizedLabel);
         }
@@ -450,19 +454,19 @@ class AnalyticsController extends Controller
     private function normalizeRiskLabel(?string $riskLabel, float $rawRisk): string
     {
         $normalized = strtolower(trim((string) $riskLabel));
-        if ($normalized === 'high') {
+
+        if (str_contains($normalized, 'high') || str_contains($normalized, 'tier 3')) {
             return 'High';
         }
 
-        if (in_array($normalized, ['mid', 'medium', 'moderate'], true)) {
+        if (in_array($normalized, ['mid', 'medium', 'moderate'], true) || str_contains($normalized, 'tier 2')) {
             return 'Medium';
         }
 
-        if ($normalized === 'low') {
+        if (str_contains($normalized, 'low') || str_contains($normalized, 'tier 1')) {
             return 'Low';
         }
 
-        // Fallback if Python response does not provide a label.
         if ($rawRisk >= self::RISK_HIGH_THRESHOLD) {
             return 'High';
         }
