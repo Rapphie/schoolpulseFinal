@@ -213,7 +213,7 @@
                 <div class="col-12">
                     <div class="card shadow-sm">
                         <div class="card-header py-3 section-header">
-                            <h6 class="m-0 fw-bold">Threshold Guideline (Based on Forecasted Attendance)</h6>
+                            <h6 class="m-0 fw-bold">Threshold Guideline (Based on Forecasted)</h6>
                         </div>
                         <div class="card-body">
                             <div class="row g-3">
