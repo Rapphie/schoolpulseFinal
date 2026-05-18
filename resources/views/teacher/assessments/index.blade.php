@@ -3,7 +3,7 @@
 @section('title', 'Grade Management - ' . $class->section->name)
 
 @section('head')
-<link rel="stylesheet" href="{{ asset('css/assessments/index.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/assessments/index.css') }}">
 @endsection
 
 @section('content')
@@ -67,13 +67,14 @@
                 </button>
                 <button type="button" id="configureWeightsBtn"
                     class="btn btn-secondary btn-sm text-white {{ $areAllQuartersLocked ? 'disabled' : '' }}"
-                    data-bs-toggle="modal"
-                    data-bs-target="#configureWeightsModal">
+                    data-bs-toggle="modal" data-bs-target="#configureWeightsModal">
                     <i class="fas fa-balance-scale me-1"></i> Configure Weights
                 </button>
                 <a href="{{ route('teacher.oral-participation.index', $class) }}@if ($selectedSubject) ?subject_id={{ $selectedSubject->id }} @endif"
-                    id="manageOralParticipationLink" class="btn btn-outline-primary btn-sm {{ $areAllQuartersLocked ? 'disabled' : '' }}"
-                    title="Manage Oral Participation" @if ($areAllQuartersLocked) aria-disabled="true" tabindex="-1" @endif>
+                    id="manageOralParticipationLink"
+                    class="btn btn-outline-primary btn-sm {{ $areAllQuartersLocked ? 'disabled' : '' }}"
+                    title="Manage Oral Participation"
+                    @if ($areAllQuartersLocked) aria-disabled="true" tabindex="-1" @endif>
                     <i class="fas fa-external-link-alt"></i>
                 </a>
             </div>
@@ -169,7 +170,8 @@
         </div>
 
         <!-- Configure Weights Modal -->
-        <div class="modal fade" id="configureWeightsModal" tabindex="-1" aria-labelledby="configureWeightsModalLabel" aria-hidden="true">
+        <div class="modal fade" id="configureWeightsModal" tabindex="-1" aria-labelledby="configureWeightsModalLabel"
+            aria-hidden="true">
             <div class="modal-dialog">
                 <div class="modal-content">
                     <form id="configureWeightsForm">
@@ -178,45 +180,62 @@
                             <h5 class="modal-title" id="configureWeightsModalLabel">
                                 <i class="fas fa-balance-scale me-2"></i> Configure Assessment Weights
                             </h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"
+                                aria-label="Close"></button>
                         </div>
                         <div class="modal-body">
                             <div class="alert alert-info py-2 px-3 small">
-                                <strong>Note:</strong> Modifying these weights will apply ONLY to this specific class and subject for the current school year. All grades will be recalculated upon save.
+                                <strong>Note:</strong> Modifying these weights will apply ONLY to this specific class and
+                                subject for the current school year. All grades will be recalculated upon save.
                             </div>
 
                             <div class="form-check form-switch mb-3">
-                                <input class="form-check-input" type="checkbox" id="useDefaultWeights" {{ !$assessmentTypePercentages['is_custom'] ? 'checked' : '' }}>
-                                <label class="form-check-label fw-bold" for="useDefaultWeights">Use Grade Level Default Weights</label>
+                                <input class="form-check-input" type="checkbox" id="useDefaultWeights"
+                                    {{ !$assessmentTypePercentages['is_custom'] ? 'checked' : '' }}>
+                                <label class="form-check-label fw-bold" for="useDefaultWeights">Use Grade Level Default
+                                    Weights</label>
                             </div>
 
-                            <div id="customWeightsContainer" class="{{ !$assessmentTypePercentages['is_custom'] ? 'opacity-50' : '' }}" style="transition: opacity 0.3s;">
+                            <div id="customWeightsContainer"
+                                class="{{ !$assessmentTypePercentages['is_custom'] ? 'opacity-50' : '' }}"
+                                style="transition: opacity 0.3s;">
                                 <div class="mb-3">
                                     <label for="wwWeight" class="form-label">Written Works (%)</label>
-                                    <input type="number" class="form-control weight-input" id="wwWeight" name="written_works"
-                                        value="{{ $assessmentTypePercentages['written_works'] }}" min="0" max="100" {{ !$assessmentTypePercentages['is_custom'] ? 'readonly' : '' }} required>
+                                    <input type="number" class="form-control weight-input" id="wwWeight"
+                                        name="written_works" value="{{ $assessmentTypePercentages['written_works'] }}"
+                                        min="0" max="100"
+                                        {{ !$assessmentTypePercentages['is_custom'] ? 'readonly' : '' }} required>
                                 </div>
                                 <div class="mb-3">
                                     <label for="ptWeight" class="form-label">Performance Tasks (%)</label>
-                                    <input type="number" class="form-control weight-input" id="ptWeight" name="performance_tasks"
-                                        value="{{ $assessmentTypePercentages['performance_tasks'] }}" min="0" max="100" {{ !$assessmentTypePercentages['is_custom'] ? 'readonly' : '' }} required>
+                                    <input type="number" class="form-control weight-input" id="ptWeight"
+                                        name="performance_tasks"
+                                        value="{{ $assessmentTypePercentages['performance_tasks'] }}" min="0"
+                                        max="100" {{ !$assessmentTypePercentages['is_custom'] ? 'readonly' : '' }}
+                                        required>
                                 </div>
                                 <div class="mb-3">
                                     <label for="qaWeight" class="form-label">Quarterly Assessment (%)</label>
-                                    <input type="number" class="form-control weight-input" id="qaWeight" name="quarterly_assessments"
-                                        value="{{ $assessmentTypePercentages['quarterly_assessments'] }}" min="0" max="100" {{ !$assessmentTypePercentages['is_custom'] ? 'readonly' : '' }} required>
+                                    <input type="number" class="form-control weight-input" id="qaWeight"
+                                        name="quarterly_assessments"
+                                        value="{{ $assessmentTypePercentages['quarterly_assessments'] }}" min="0"
+                                        max="100" {{ !$assessmentTypePercentages['is_custom'] ? 'readonly' : '' }}
+                                        required>
                                 </div>
 
                                 <div class="d-flex justify-content-between align-items-center mt-4">
                                     <span class="fw-bold fs-5">Total:</span>
-                                    <span class="fw-bold fs-5" id="totalWeightDisplay">{{ collect($assessmentTypePercentages)->except('is_custom')->sum() }}%</span>
+                                    <span class="fw-bold fs-5"
+                                        id="totalWeightDisplay">{{ collect($assessmentTypePercentages)->except('is_custom')->sum() }}%</span>
                                 </div>
-                                <div class="text-danger small mt-1 d-none" id="weightErrorText">Total weight must be exactly 100%.</div>
+                                <div class="text-danger small mt-1 d-none" id="weightErrorText">Total weight must be
+                                    exactly 100%.</div>
                             </div>
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                            <button type="submit" class="btn btn-primary" id="saveWeightsBtn">Save & Recalculate</button>
+                            <button type="submit" class="btn btn-primary" id="saveWeightsBtn">Save &
+                                Recalculate</button>
                         </div>
                     </form>
                 </div>
@@ -232,7 +251,8 @@
                             $isQuarterLocked = (bool) ($quarterLocks[$quarter]['is_locked'] ?? false);
                         @endphp
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link {{ $quarter === 1 ? 'active' : '' }} {{ $isQuarterLocked ? 'text-warning' : '' }}"
+                            <button
+                                class="nav-link {{ $quarter === 1 ? 'active' : '' }} {{ $isQuarterLocked ? 'text-warning' : '' }}"
                                 id="quarter{{ $quarter }}-tab" data-bs-toggle="tab"
                                 data-bs-target="#quarter{{ $quarter }}" type="button" role="tab"
                                 aria-controls="quarter{{ $quarter }}"
@@ -272,7 +292,8 @@
                                 id="clearStudentSearch">Clear</button>
                         </div>
                         <div class="d-flex flex-wrap align-items-center gap-2">
-                            <span class="badge text-bg-warning grade-save-status text-white" id="quarterLockIndicator" style="display: none;">
+                            <span class="badge text-bg-warning grade-save-status text-white" id="quarterLockIndicator"
+                                style="display: none;">
                                 <i class="fas fa-lock me-1"></i><span id="quarterLockReason"></span>
                             </span>
                             <span class="badge text-bg-success grade-save-status" id="gradeSaveState"
@@ -320,9 +341,11 @@
                             aria-labelledby="quarter{{ $quarter }}-tab">
 
                             @if ($isQuarterLocked)
-                                <div class="alert alert-warning py-1 px-2 mb-2 d-flex align-items-center gap-2" style="font-size: 0.85rem;">
+                                <div class="alert alert-warning py-1 px-2 mb-2 d-flex align-items-center gap-2"
+                                    style="font-size: 0.85rem;">
                                     <i class="fas fa-lock"></i>
-                                    <span>Quarter {{ $quarter }} is locked ({{ $quarterLocks[$quarter]['lock_reason_label'] ?? 'Locked' }}).</span>
+                                    <span>Quarter {{ $quarter }} is locked
+                                        ({{ $quarterLocks[$quarter]['lock_reason_label'] ?? 'Locked' }}).</span>
                                 </div>
                             @endif
 
@@ -454,13 +477,13 @@
                                                             <span style="font-size: 10px;"
                                                                 title="Edit in Oral Participation page">{{ $maxScoreDisplay }}</span>
                                                         @else
-                                                            <input type="number" class="max-score-input {{ $isQuarterLocked ? 'readonly' : '' }}"
+                                                            <input type="number"
+                                                                class="max-score-input {{ $isQuarterLocked ? 'readonly' : '' }}"
                                                                 data-assessment-id="{{ $assessment->id }}"
                                                                 value="{{ $assessment->max_score !== null ? $maxScoreDisplay : '' }}"
                                                                 max="1000"
                                                                 style="width: 30px; border: none; background: transparent; text-align: center; font-weight: bold;"
-                                                                placeholder="--"
-                                                                {{ $isQuarterLocked ? 'readonly' : '' }}
+                                                                placeholder="--" {{ $isQuarterLocked ? 'readonly' : '' }}
                                                                 title="{{ $isQuarterLocked ? 'Locked: ' . ($quarterLocks[$quarter]['lock_reason_label'] ?? 'Locked') : '' }}">
                                                         @endif
                                                     </th>
@@ -627,7 +650,8 @@
                     </div>
                 </div>
             </div>
-            <button type="button" class="btn btn-success btn-lg save-btn" id="saveAllGrades" @disabled($areAllQuartersLocked)>
+            <button type="button" class="btn btn-success btn-lg save-btn" id="saveAllGrades"
+                @disabled($areAllQuartersLocked)>
                 <i class="fas fa-save"></i> Save Grades
             </button>
         </div>
@@ -645,7 +669,8 @@
             const autoSaveDelayMs = 30000;
             const quarterLocks = @json($quarterLocks);
             const quarterNumbers = [1, 2, 3, 4];
-            const areAllQuartersLocked = quarterNumbers.every((quarter) => Boolean(quarterLocks?.[quarter]?.is_locked));
+            const areAllQuartersLocked = quarterNumbers.every((quarter) => Boolean(quarterLocks?.[quarter]
+                ?.is_locked));
             const dirtyGrades = new Map();
             const invalidCells = new Map();
             let autoSaveTimeout = null;
@@ -744,7 +769,8 @@
             }
 
             function updateSaveState(state, message = null) {
-                $saveStateBadge.removeClass('text-bg-success text-bg-warning text-bg-primary text-bg-danger retry text-white');
+                $saveStateBadge.removeClass(
+                    'text-bg-success text-bg-warning text-bg-primary text-bg-danger retry text-white');
 
                 if (state === 'locked') {
                     const activeTab = document.querySelector('.tab-pane.active');
@@ -1323,7 +1349,8 @@
                 }
 
                 // Handle multi-cell deletion with Delete or Backspace
-                if ((event.key === 'Delete' || event.key === 'Backspace') && selectedGradeCells.length > 1) {
+                if ((event.key === 'Delete' || event.key === 'Backspace') && selectedGradeCells.length >
+                    1) {
                     // Prevent Backspace from navigating back in browser history
                     event.preventDefault();
 
@@ -1332,7 +1359,9 @@
                         if (input && !input.readOnly && !input.disabled) {
                             input.value = '';
                             // Trigger input event to recalculate grades and mark as dirty
-                            input.dispatchEvent(new Event('input', { bubbles: true }));
+                            input.dispatchEvent(new Event('input', {
+                                bubbles: true
+                            }));
                         }
                     });
                 }
@@ -1729,7 +1758,8 @@
                     const weighted = ps * (typeWeights[type] || 0);
                     const roundedWeighted = Math.round((weighted + Number.EPSILON) * 100) / 100;
 
-                    $row.find(`.${type}-weighted[data-quarter="${quarter}"]`).text(roundedWeighted.toFixed(2));
+                    $row.find(`.${type}-weighted[data-quarter="${quarter}"]`).text(roundedWeighted.toFixed(
+                        2));
                     quarterGrade += roundedWeighted;
 
                     if (maxTotal > 0) {
@@ -2237,23 +2267,23 @@
             });
 
             $(document).on('mouseover', '.grade-table[data-quarter] td, .grade-table[data-quarter] th',
-        function(event) {
-                // Only select if left mouse button is physically held down
-                if (event.buttons !== 1) {
-                    // Button not held - cancel any stuck selection state
-                    if (isSelectingGradeRange) {
-                        isSelectingGradeRange = false;
-                        $('body').removeClass('selecting-range');
+                function(event) {
+                    // Only select if left mouse button is physically held down
+                    if (event.buttons !== 1) {
+                        // Button not held - cancel any stuck selection state
+                        if (isSelectingGradeRange) {
+                            isSelectingGradeRange = false;
+                            $('body').removeClass('selecting-range');
+                        }
+                        return;
                     }
-                    return;
-                }
 
-                if (!isSelectingGradeRange || !gradeSelectionAnchorCell) {
-                    return;
-                }
+                    if (!isSelectingGradeRange || !gradeSelectionAnchorCell) {
+                        return;
+                    }
 
-                selectCellRange(gradeSelectionAnchorCell, this);
-            });
+                    selectCellRange(gradeSelectionAnchorCell, this);
+                });
 
             $(document).on('mouseup', function() {
                 isSelectingGradeRange = false;
@@ -2388,7 +2418,8 @@
 
                         if (isMultiSelection && selectedGradeCells.includes(targetCell)) {
                             const inputCell = targetInput.closest('td, th');
-                            const visualColIndex = Array.from(targetRow.children).indexOf(inputCell);
+                            const visualColIndex = Array.from(targetRow.children).indexOf(
+                                inputCell);
                             if (visualColIndex > maxSelectedCol) {
                                 return; // Omit columns beyond the selection bounding box
                             }
@@ -2408,9 +2439,20 @@
             const useDefaultWeightsCheckbox = document.getElementById('useDefaultWeights');
             const customWeightsContainer = document.getElementById('customWeightsContainer');
             const weightInputs = document.querySelectorAll('.weight-input');
+            const qaWeightInput = document.getElementById('qaWeight'); // Add a reference to the QA input
             const totalWeightDisplay = document.getElementById('totalWeightDisplay');
             const weightErrorText = document.getElementById('weightErrorText');
             const saveWeightsBtn = document.getElementById('saveWeightsBtn');
+
+            // Add an event listener to auto-correct 0 to 65
+            if (qaWeightInput) {
+                qaWeightInput.addEventListener('change', function() {
+                    if (this.value === '0') {
+                        this.value = '65';
+                        validateTotalWeight(); // Instantly update the total weight display
+                    }
+                });
+            }
 
             if (useDefaultWeightsCheckbox) {
                 useDefaultWeightsCheckbox.addEventListener('change', function() {
@@ -2464,13 +2506,14 @@
 
                     const btn = document.getElementById('saveWeightsBtn');
                     const originalText = btn.innerHTML;
-                    btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Saving...';
+                    btn.innerHTML =
+                        '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Saving...';
                     btn.disabled = true;
 
                     const formData = new FormData(this);
 
-                    @if($selectedSubject)
-                    formData.append('subject_id', '{{ $selectedSubject->id }}');
+                    @if ($selectedSubject)
+                        formData.append('subject_id', '{{ $selectedSubject->id }}');
                     @endif
                     formData.append('is_default', useDefaultWeightsCheckbox.checked ? 1 : 0);
 
