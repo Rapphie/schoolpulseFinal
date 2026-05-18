@@ -219,8 +219,7 @@
                             <div class="row g-3">
 
                                 <div class="col-md-6">
-                                    <p class="fw-semibold mb-2 small text-uppercase text-muted">Current Month Thresholds
-                                    </p>
+
 
                                     <div class="d-flex flex-column gap-2">
                                         <div class="d-flex align-items-center gap-2">
