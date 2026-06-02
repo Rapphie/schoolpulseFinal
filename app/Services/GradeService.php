@@ -122,7 +122,7 @@ class GradeService
 
         // Per DepEd guidelines: Final Grade = (Q1 + Q2 + Q3 + Q4) / 4
         // Always divide by 4 since there are exactly 4 quarters in a school year.
-        return round($sum / 4, 2);
+        return round($sum / 4, 0);
     }
 
     /**

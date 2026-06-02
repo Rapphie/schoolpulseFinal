@@ -399,12 +399,30 @@ class TeacherClassController extends Controller
                 'grade_level' => 'required',
             ]);
 
-            $sections = Section::where('grade_level', $request->input('grade_level'))
-                ->orderBy('name')
+            $teacher = Auth::user()->teacher;
+            $activeSchoolYear = SchoolYear::active()->first();
+
+            $advisoryClassIds = $teacher->advisoryClasses()
+                ->where('school_year_id', $activeSchoolYear->id)
+                ->pluck('id');
+
+            $scheduledClassIds = $teacher->schedules()
+                ->whereHas('class', fn ($q) => $q->where('school_year_id', $activeSchoolYear->id))
+                ->pluck('class_id');
+
+            $allClassIds = $advisoryClassIds->merge($scheduledClassIds)->unique();
+
+            $classes = Classes::query()
+                ->whereIn('id', $allClassIds)
+                ->whereHas('section', function ($q) use ($request) {
+                    $q->where('grade_level_id', $request->input('grade_level'));
+                })
+                ->with('section.gradeLevel')
+                ->orderBy('id')
                 ->get();
 
             return response()->json([
-                'sections' => $sections,
+                'allClasses' => $classes,
             ]);
         } catch (Throwable $e) {
             Log::error('TeacherClassController@getSectionsByGradeLevel error: '.$e->getMessage(), ['exception' => $e]);

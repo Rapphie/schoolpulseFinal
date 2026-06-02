@@ -7,6 +7,8 @@ import numpy as np
 import pandas as pd
 from fastapi import FastAPI
 from pydantic import BaseModel
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.tree import DecisionTreeRegressor
 
 # Define request format
 class Features(BaseModel):
@@ -193,16 +195,15 @@ def _resolve_db_student_id(raw_student_id: Any = None, raw_name: Any = None) -> 
 
     return _extract_numeric_student_id(raw_student_id)
 
-# Load legacy Random Forest model bundles (still used as fallback for direct inference)
+# Load new Random Forest Regressor models (direct from MODEL_DIR)
 try:
     table1_model_data, table1_model_path = _load_joblib_with_fallback(
-        "student_table1.joblib",
-        [MODEL_DIR, OLD_MODEL_DIR],
+        "student_table1_new.joblib",
+        [MODEL_DIR],
     )
     table1_model = table1_model_data["model"]
     table1_features = table1_model_data["features"]
     table1_label_encoders = table1_model_data["label_encoders"]
-    table1_config = table1_model_data.get("config", {})
     TABLE1_MODEL_LOADED = True
     print(f"Loaded Table 1 model from: {table1_model_path}")
 except Exception as e:
@@ -211,8 +212,8 @@ except Exception as e:
 
 try:
     table3_model_data, table3_model_path = _load_joblib_with_fallback(
-        "student_table3.joblib",
-        [MODEL_DIR, OLD_MODEL_DIR],
+        "student_table3_new.joblib",
+        [MODEL_DIR],
     )
     table3_model = table3_model_data["model"]
     table3_features = table3_model_data["features"]
@@ -267,6 +268,47 @@ except Exception as e:
 
 
 app = FastAPI()
+
+
+def _surrogate_tree_assigner(model: RandomForestRegressor, X: pd.DataFrame, risk_scores: pd.Series) -> dict[str, Any]:
+    """
+    Dynamically compute the data-driven absolute threshold using a Decision Tree
+    surrogate (max_depth=1) on the top feature, then assign MTSS Tier labels
+    with a +10% buffer for Medium Risk (per NCES MTSS Guide, 2019).
+    """
+    importances = model.feature_importances_
+    importance_df = pd.DataFrame({"Feature": X.columns.tolist(), "Importance": importances})
+    importance_df = importance_df.sort_values("Importance", ascending=False)
+
+    top_feature = importance_df.iloc[0]["Feature"]
+
+    surrogate = DecisionTreeRegressor(max_depth=1, random_state=42)
+    surrogate.fit(X[[top_feature]], risk_scores)
+
+    solid_threshold = float(surrogate.tree_.threshold[0])
+
+    def _tier_label(risk_row: dict[str, Any]) -> str:
+        feat_val = float(risk_row.get(top_feature, 0))
+        if feat_val <= solid_threshold:
+            return "High Risk (Tier 3)"
+        if feat_val <= (solid_threshold + 10.0):
+            return "Medium Risk (Tier 2)"
+        return "Low Risk (Tier 1)"
+
+    return {
+        "top_feature": top_feature,
+        "solid_threshold": solid_threshold,
+        "medium_upper": solid_threshold + 10.0,
+        "tier_label": _tier_label,
+    }
+
+
+def _assign_mtss_tier(top_feature_val: float, solid_threshold: float) -> str:
+    if top_feature_val <= solid_threshold:
+        return "High Risk (Tier 3)"
+    if top_feature_val <= (solid_threshold + 10.0):
+        return "Medium Risk (Tier 2)"
+    return "Low Risk (Tier 1)"
 
 
 def prob_label(p):
@@ -477,12 +519,12 @@ def _batch_predictions_from_database_table1(
             predictions.append({"prediction_confidence": None, "risk_label": "N/A"})
             continue
 
-        risk_pct = _safe_float(row.get("Prob_HighRisk_pct"), decimals=4)
-        if risk_pct is None:
+        risk_score = _safe_float(row.get("Risk_Score"), decimals=4)
+        if risk_score is None:
             predictions.append({"prediction_confidence": None, "risk_label": "N/A"})
             continue
 
-        probability = max(0.0, min(1.0, risk_pct / 100.0))
+        probability = max(0.0, min(1.0, risk_score / 100.0))
         predictions.append(
             {
                 "prediction_confidence": float(probability),
@@ -503,17 +545,19 @@ def _batch_predictions_from_database_table1(
 def prediction_probability(features: Features):
     """
     Single prediction endpoint.
-    Accepts a list of feature values and returns the prediction probability.
+    Accepts a list of feature values and returns the prediction risk score.
     """
     if not TABLE1_MODEL_LOADED:
         return {"error": "Model not loaded", "prediction_confidence": None}
 
     try:
         X = np.array(features.values).reshape(1, -1)
-        prob = table1_model.predict_proba(X)[0, 1]
+        risk_score = float(table1_model.predict(X)[0])
+        forecast_att = max(0.0, min(100.0, 100.0 - risk_score))
         return {
-            "prediction_confidence": float(prob),
-            "risk_label": prob_label(prob)
+            "prediction_confidence": round(risk_score / 100.0, 4),
+            "risk_score": round(risk_score, 1),
+            "forecast_attendance_pct": round(forecast_att, 1),
         }
     except Exception as e:
         return {"error": str(e), "prediction_confidence": None}
@@ -539,19 +583,20 @@ def prediction_probability_batch(batch_features: BatchFeatures):
                 raise ValueError(f"X has invalid shape: {X.shape}")
             if X.shape[1] != len(table1_features):
                 raise ValueError(
-                    f"X has {X.shape[1]} features, but RandomForestClassifier is expecting {len(table1_features)} features as input."
+                    f"X has {X.shape[1]} features, but model is expecting {len(table1_features)} features as input."
                 )
-            probs = table1_model.predict_proba(X)[:, 1]
+            risk_scores = table1_model.predict(X)
             predictions = [
                 {
-                    "prediction_confidence": float(p),
-                    "risk_label": prob_label(p)
+                    "prediction_confidence": round(float(s) / 100.0, 4),
+                    "risk_score": round(float(s), 1),
+                    "forecast_attendance_pct": round(max(0.0, min(100.0, 100.0 - float(s))), 1),
                 }
-                for p in probs
+                for s in risk_scores
             ]
-            return {"predictions": predictions, "source": "legacy_model"}
+            return {"predictions": predictions, "source": "new_model"}
         except Exception as e:
-            print(f"Warning: legacy batch prediction failed, attempting database fallback: {e}")
+            print(f"Warning: new batch prediction failed, attempting database fallback: {e}")
             if student_ids or student_names:
                 db_predictions = _batch_predictions_from_database_table1(
                     student_ids=student_ids,
@@ -640,6 +685,7 @@ def get_feature_tables():
         # Uses Random Forest to predict absenteeism risk
         # =========================================
         table1_result = []
+        table1_mtss_meta: dict[str, Any] | None = None
 
         if TABLE1_MODEL_LOADED and not attendance.empty:
             try:
@@ -789,13 +835,31 @@ def get_feature_tables():
 
                     X_pred = pred_df[table1_features].fillna(0)
 
-                    # Run prediction
-                    pred_df["Prob_HighRisk_EndMonth"] = table1_model.predict_proba(X_pred)[:, 1]
-                    pred_df["Prob_HighRisk_EndMonth_pct"] = (pred_df["Prob_HighRisk_EndMonth"] * 100).round(1)
-                    pred_df["Risk_Label"] = pred_df["Prob_HighRisk_EndMonth"].apply(prob_label)
+                    # Run prediction (regression model outputs Risk Score 0-100)
+                    risk_scores = table1_model.predict(X_pred)
+                    pred_df["Risk_Score"] = risk_scores
+                    pred_df["Forecast_Att"] = np.clip(100.0 - risk_scores, 0.0, 100.0)
+
+                    # Dynamic MTSS threshold via surrogate Decision Tree
+                    threshold_info = _surrogate_tree_assigner(table1_model, X_pred, pred_df["Risk_Score"])
+                    solid_threshold = threshold_info["solid_threshold"]
+                    medium_upper = threshold_info["medium_upper"]
+                    top_feature = threshold_info["top_feature"]
+                    tier_label_fn = threshold_info["tier_label"]
+
+                    pred_df["Risk_Label"] = pred_df.apply(
+                        lambda r: tier_label_fn({top_feature: r.get(top_feature, 0)}), axis=1,
+                    )
 
                     # Sort by risk (highest first)
-                    pred_df = pred_df.sort_values("Prob_HighRisk_EndMonth", ascending=False)
+                    pred_df = pred_df.sort_values("Risk_Score", ascending=False)
+
+                    # Store thresholds for the response
+                    table1_mtss_meta = {
+                        "top_feature": top_feature,
+                        "solid_threshold": round(solid_threshold, 1),
+                        "medium_upper": round(medium_upper, 1),
+                    }
 
                     # Prepare output
                     for _, row in pred_df.iterrows():
@@ -808,8 +872,9 @@ def get_feature_tables():
                             "Socioeconomic_Status": row.get("Socioeconomic_Status", ""),
                             "Att_Current": row.get("Att_Current_mid", 0),
                             "Perf_Current": row.get("Perf_Current_mid", 0),
-                            "Prob_HighRisk_pct": row.get("Prob_HighRisk_EndMonth_pct", 0),
-                            "Risk_Label": row.get("Risk_Label", "N/A")
+                            "Risk_Score": round(float(row.get("Risk_Score", 0)), 1),
+                            "Forecast_Att_pct": round(float(row.get("Forecast_Att", 0)), 1),
+                            "Risk_Label": row.get("Risk_Label", "Low Risk (Tier 1)"),
                         })
             except Exception as e:
                 print(f"Table 1 prediction error: {e}")
@@ -887,6 +952,7 @@ def get_feature_tables():
         # Uses Random Forest to predict next month risk
         # =========================================
         table3_result = []
+        table3_mtss_meta: dict[str, Any] | None = None
 
         if TABLE3_MODEL_LOADED and not attendance.empty and not scores.empty:
             try:
@@ -984,13 +1050,31 @@ def get_feature_tables():
 
                     X = feat_df[table3_features].fillna(0)
 
-                    # Predict
-                    feat_df["Prob_HighRisk_NextMonth"] = table3_model.predict_proba(X)[:, 1]
-                    feat_df["Prob_HighRisk_NextMonth_pct"] = (feat_df["Prob_HighRisk_NextMonth"] * 100).round(1)
-                    feat_df["Risk_Label"] = feat_df["Prob_HighRisk_NextMonth"].apply(prob_label)
+                    # Predict (regression model outputs Risk Score 0-100)
+                    risk_scores = table3_model.predict(X)
+                    feat_df["Risk_Score"] = risk_scores
+                    feat_df["Forecast_Att"] = np.clip(100.0 - risk_scores, 0.0, 100.0)
+
+                    # Dynamic MTSS threshold via surrogate Decision Tree
+                    threshold_info = _surrogate_tree_assigner(table3_model, X, feat_df["Risk_Score"])
+                    solid_threshold = threshold_info["solid_threshold"]
+                    medium_upper = threshold_info["medium_upper"]
+                    top_feature = threshold_info["top_feature"]
+                    tier_label_fn = threshold_info["tier_label"]
+
+                    feat_df["Risk_Label"] = feat_df.apply(
+                        lambda r: tier_label_fn({top_feature: r.get(top_feature, 0)}), axis=1,
+                    )
 
                     # Sort by risk
-                    feat_df = feat_df.sort_values("Prob_HighRisk_NextMonth", ascending=False)
+                    feat_df = feat_df.sort_values("Risk_Score", ascending=False)
+
+                    # Store thresholds for the response
+                    table3_mtss_meta = {
+                        "top_feature": top_feature,
+                        "solid_threshold": round(solid_threshold, 1),
+                        "medium_upper": round(medium_upper, 1),
+                    }
 
                     for _, row in feat_df.iterrows():
                         table3_result.append({
@@ -1009,8 +1093,9 @@ def get_feature_tables():
                             "Weighted_Current": round(row.get("Weighted_Current", 0), 1),
                             "Performance_Trend": round(row.get("Performance_Trend", 0), 1),
                             "Weighted_Trend": round(row.get("Weighted_Trend", 0), 1),
-                            "Prob_HighRisk_pct": row.get("Prob_HighRisk_NextMonth_pct", 0),
-                            "Risk_Label": row.get("Risk_Label", "N/A")
+                            "Risk_Score": round(float(row.get("Risk_Score", 0)), 1),
+                            "Forecast_Att_pct": round(float(row.get("Forecast_Att", 0)), 1),
+                            "Risk_Label": row.get("Risk_Label", "Low Risk (Tier 1)"),
                         })
             except Exception as e:
                 print(f"Table 3 prediction error: {e}")
@@ -1018,9 +1103,13 @@ def get_feature_tables():
         return {
             "success": True,
             "source": "database",
+            "mtss_meta": {
+                "table1": table1_mtss_meta,
+                "table3": table3_mtss_meta,
+            },
             "table1": {
                 "title": "Table 1: Mid-Month Prediction (End of Month Risk)",
-                "description": "Random Forest prediction of absenteeism risk by end of current month based on mid-month data",
+                "description": "Random Forest regression predicts absenteeism risk score and forecasted attendance with MTSS Tier classification",
                 "data": table1_result
             },
             "table2": {
@@ -1030,7 +1119,7 @@ def get_feature_tables():
             },
             "table3": {
                 "title": "Table 3: Next Month Prediction",
-                "description": "Random Forest prediction of absenteeism risk for the following month based on rolling trends",
+                "description": "Random Forest regression predicts next-month absenteeism risk score and forecasted attendance with MTSS Tier classification",
                 "data": table3_result
             }
         }
@@ -1041,6 +1130,7 @@ def get_feature_tables():
         return {
             "success": False,
             "error": str(e),
+            "mtss_meta": {"table1": None, "table3": None},
             "table1": {"title": "Table 1", "description": "", "data": []},
             "table2": {"title": "Table 2", "description": "", "data": []},
             "table3": {"title": "Table 3", "description": "", "data": []}
