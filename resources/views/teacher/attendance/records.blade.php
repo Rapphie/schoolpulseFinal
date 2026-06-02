@@ -191,6 +191,15 @@
                     </div>
 
                     <div id="summaryResult" class="mt-4" style="display: none;">
+                        <div id="staleDataAlert" class="alert alert-warning" style="display: none;">
+                            <div class="d-flex align-items-start">
+                                <i data-feather="alert-triangle" class="feather-sm me-2 mt-1"></i>
+                                <div>
+                                    <strong id="staleDataTitle"></strong>
+                                    <p class="mb-0 mt-1" id="staleDataBody"></p>
+                                </div>
+                            </div>
+                        </div>
                         <h6 class="fw-bold">Summary Results</h6>
                         <div class="row">
                             <div class="col-md-12 mb-4">
@@ -438,14 +447,11 @@
                                     `<option value="${classes.id}">${classes.section.name}</option>`
                                 );
                             });
-                        } else if (response.sections && response.sections.length > 0) {
-                            // Fallback for different response structure
-                            response.sections.forEach(section => {
-                                sectionDropdown.append(
-                                    `<option value="${section.id}">${section.name}</option>`
-                                );
-                            });
                         }
+                    },
+                    error: function(xhr) {
+                        sectionDropdown.empty().append('<option value="">Failed to load sections</option>');
+                        console.error('Failed to load sections:', xhr.responseText);
                     }
                 });
             });
@@ -527,98 +533,138 @@
                     },
                     success: function(response) {
                         const stats = response.stats;
+                        const totalRecords = parseInt(response.total_records_in_range || 0);
+                        const lastAttendanceDate = response.last_attendance_date;
 
-                        // Pie Chart
-                        const chartOptions = {
-                            series: [
-                                parseInt(stats.present_count),
-                                parseInt(stats.late_count),
-                                parseInt(stats.absent_count),
-                                parseInt(stats.excused_count)
-                            ],
-                            chart: {
-                                type: 'pie',
-                                height: 300
-                            },
-                            labels: ['Present', 'Late', 'Absent', 'Excused'],
-                            colors: ['#1cc88a', '#f6c23e', '#e74a3b', '#36b9cc'],
-                            responsive: [{
-                                breakpoint: 480,
-                                options: {
-                                    chart: {
-                                        width: 200
-                                    },
-                                    legend: {
-                                        position: 'bottom'
-                                    }
-                                }
-                            }]
-                        };
-                        document.querySelector('#attendance-chart').innerHTML = '';
-                        const chart = new ApexCharts(document.querySelector(
-                            "#attendance-chart"), chartOptions);
-                        chart.render();
+                        // Show stale data alert if no records in range
+                        const staleAlert = $('#staleDataAlert');
+                        if (totalRecords === 0 && lastAttendanceDate) {
+                            const lastDate = new Date(lastAttendanceDate + 'T00:00:00');
+                            const today = new Date();
+                            today.setHours(0, 0, 0, 0);
+                            const daysAgo = Math.floor((today - lastDate) / (1000 * 60 * 60 * 24));
+                            const formattedDate = lastDate.toLocaleDateString('en-US', {
+                                year: 'numeric', month: 'long', day: 'numeric'
+                            });
+                            const requestedFrom = new Date(dateFrom + 'T00:00:00');
+                            const requestedTo = new Date(dateTo + 'T00:00:00');
+                            const requestedDays = Math.floor((requestedTo - requestedFrom) / (1000 * 60 * 60 * 24)) + 1;
 
-                        // Trend Chart
-                        const trendData = response.trend_data;
-                        const trendChartOptions = {
-                            series: [{
-                                name: 'Present',
-                                data: trendData.map(item => item.present)
-                            }, {
-                                name: 'Absent',
-                                data: trendData.map(item => item.absent)
-                            }],
-                            chart: {
-                                height: 300,
-                                type: 'line',
-                                toolbar: {
-                                    show: false
-                                }
-                            },
-                            colors: ['#1cc88a', '#e74a3b'],
-                            dataLabels: {
-                                enabled: false
-                            },
-                            stroke: {
-                                curve: 'smooth',
-                                width: 3
-                            },
-                            xaxis: {
-                                categories: trendData.map(item => {
-                                    const date = new Date(item.date);
-                                    return date.toLocaleDateString('en-US', {
-                                        month: 'short',
-                                        day: 'numeric'
-                                    });
-                                }),
-                            },
-                            legend: {
-                                position: 'top'
-                            }
-                        };
-                        document.querySelector('#trend-chart').innerHTML = '';
-                        const trendChart = new ApexCharts(document.querySelector(
-                            "#trend-chart"), trendChartOptions);
-                        trendChart.render();
-
-                        const studentTableBody = $('#summary-students');
-                        studentTableBody.empty();
-                        response.student_details.forEach(student => {
-                            const atRiskClass = student.is_at_risk ?
-                                'text-danger fw-bold' : '';
-                            const row = `
-                                <tr>
-                                    <td class="${atRiskClass}">${student.last_name}, ${student.first_name} ${student.is_at_risk ? '<i class="fa fa-exclamation-triangle"></i>' : ''}</td>
-                                    <td>${student.present_count}</td>
-                                    <td>${student.late_count}</td>
-                                    <td>${student.absent_count}</td>
-                                </tr>`;
-                            studentTableBody.append(row);
-                        });
+                            $('#staleDataTitle').text('No attendance data found for the selected date range.');
+                            $('#staleDataBody').html(
+                                'The last attendance for this class was recorded on <strong>' + formattedDate + '</strong> (' + daysAgo + ' days ago). ' +
+                                'Your selected range of ' + requestedDays + ' day(s) does not include that date. ' +
+                                'Try selecting a date range that includes <strong>' + formattedDate + '</strong> to see data, or take new attendance records.'
+                            );
+                            staleAlert.show();
+                        } else if (totalRecords === 0 && !lastAttendanceDate) {
+                            $('#staleDataTitle').text('No attendance records found.');
+                            $('#staleDataBody').text('No attendance has been taken for this class and subject yet. Take attendance first to generate a summary.');
+                            staleAlert.show();
+                        } else {
+                            staleAlert.hide();
+                        }
 
                         $('#summaryResult').show();
-                        $('#printSummaryBtn').show();
+
+                        // Pie Chart
+                        const chartContainer = document.querySelector('#attendance-chart');
+                        const trendContainer = document.querySelector('#trend-chart');
+                        const studentTableBody = $('#summary-students');
+
+                        if (totalRecords > 0) {
+                            const chartOptions = {
+                                series: [
+                                    parseInt(stats.present_count),
+                                    parseInt(stats.late_count),
+                                    parseInt(stats.absent_count),
+                                    parseInt(stats.excused_count)
+                                ],
+                                chart: {
+                                    type: 'pie',
+                                    height: 300
+                                },
+                                labels: ['Present', 'Late', 'Absent', 'Excused'],
+                                colors: ['#1cc88a', '#f6c23e', '#e74a3b', '#36b9cc'],
+                                responsive: [{
+                                    breakpoint: 480,
+                                    options: {
+                                        chart: {
+                                            width: 200
+                                        },
+                                        legend: {
+                                            position: 'bottom'
+                                        }
+                                    }
+                                }]
+                            };
+                            chartContainer.innerHTML = '';
+                            const chart = new ApexCharts(chartContainer, chartOptions);
+                            chart.render();
+
+                            // Trend Chart
+                            const trendData = response.trend_data;
+                            const trendChartOptions = {
+                                series: [{
+                                    name: 'Present',
+                                    data: trendData.map(item => item.present)
+                                }, {
+                                    name: 'Absent',
+                                    data: trendData.map(item => item.absent)
+                                }],
+                                chart: {
+                                    height: 300,
+                                    type: 'line',
+                                    toolbar: {
+                                        show: false
+                                    }
+                                },
+                                colors: ['#1cc88a', '#e74a3b'],
+                                dataLabels: {
+                                    enabled: false
+                                },
+                                stroke: {
+                                    curve: 'smooth',
+                                    width: 3
+                                },
+                                xaxis: {
+                                    categories: trendData.map(item => {
+                                        const date = new Date(item.date);
+                                        return date.toLocaleDateString('en-US', {
+                                            month: 'short',
+                                            day: 'numeric'
+                                        });
+                                    }),
+                                },
+                                legend: {
+                                    position: 'top'
+                                }
+                            };
+                            trendContainer.innerHTML = '';
+                            const trendChart = new ApexCharts(trendContainer, trendChartOptions);
+                            trendChart.render();
+
+                            studentTableBody.empty();
+                            response.student_details.forEach(student => {
+                                const atRiskClass = student.is_at_risk ?
+                                    'text-danger fw-bold' : '';
+                                const row = `
+                                    <tr>
+                                        <td class="${atRiskClass}">${student.last_name}, ${student.first_name} ${student.is_at_risk ? '<i class="fa fa-exclamation-triangle"></i>' : ''}</td>
+                                        <td>${student.present_count}</td>
+                                        <td>${student.late_count}</td>
+                                        <td>${student.absent_count}</td>
+                                    </tr>`;
+                                studentTableBody.append(row);
+                            });
+
+                            $('#printSummaryBtn').show();
+                        } else {
+                            chartContainer.innerHTML = '<div class="text-center text-muted py-5"><i data-feather="bar-chart-2" style="width:48px;height:48px;opacity:0.3"></i><p class="mt-2">No data to display for this date range.</p></div>';
+                            trendContainer.innerHTML = '<div class="text-center text-muted py-5"><i data-feather="trending-up" style="width:48px;height:48px;opacity:0.3"></i><p class="mt-2">No trend data available.</p></div>';
+                            studentTableBody.empty().append('<tr><td colspan="4" class="text-center text-muted">No records in selected range.</td></tr>');
+                            $('#printSummaryBtn').hide();
+                        }
                     },
                     error: function(xhr) {
                         alert('An error occurred while generating the summary.');

@@ -678,10 +678,21 @@ class TeacherAttendanceController extends Controller
                 ->orderBy('date')
                 ->get();
 
+            $lastAttendanceQuery = Attendance::where('class_id', $classId)
+                ->where('school_year_id', $activeSchoolYear->id);
+            if ($subjectId !== 'all') {
+                $lastAttendanceQuery->where('subject_id', $subjectId);
+            }
+            $lastAttendanceDate = $lastAttendanceQuery->max('date');
+
+            $totalRecordsInRange = $stats['present_count'] + $stats['late_count'] + $stats['absent_count'] + $stats['excused_count'];
+
             return response()->json([
                 'stats' => $stats,
                 'student_details' => $studentDetails,
                 'trend_data' => $trendData,
+                'last_attendance_date' => $lastAttendanceDate,
+                'total_records_in_range' => $totalRecordsInRange,
             ]);
         } catch (Throwable $e) {
             Log::error('TeacherAttendanceController@getAttendanceSummary error: '.$e->getMessage(), ['exception' => $e]);
