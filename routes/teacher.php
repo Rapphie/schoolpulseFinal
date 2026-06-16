@@ -142,5 +142,8 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:teacher']]
         // Analytics
         Route::get('/analytics/absenteeism', [AnalyticsController::class, 'absenteeismAnalytics'])->name('analytics.absenteeism');
         Route::get('/analytics/classes-by-grade', [AnalyticsController::class, 'classesByGrade'])->name('analytics.classes-by-grade');
+        Route::post('/analytics/intervention/flag', [AnalyticsController::class, 'flagStudent'])->name('analytics.intervention.flag');
+        Route::post('/analytics/intervention/{intervention}/mend', [AnalyticsController::class, 'mendIntervention'])->name('analytics.intervention.mend');
+        Route::post('/analytics/intervention/{intervention}/reopen', [AnalyticsController::class, 'reopenIntervention'])->name('analytics.intervention.reopen');
     });
 });

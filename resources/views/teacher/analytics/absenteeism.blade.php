@@ -140,10 +140,19 @@
             $highRiskCount = 0;
             $mediumRiskCount = 0;
             $lowRiskCount = 0;
+            $mendedInRiskCount = 0;
 
             foreach ($currentRiskRows as $riskRow) {
                 $label = (string) ($riskRow['Risk_Label'] ?? 'low');
                 $labelLower = strtolower($label);
+                $sid = $riskRow['Student_ID'] ?? null;
+                $intvInfo = $sid ? ($interventionStatusMap[$sid] ?? null) : null;
+                $isMended = ($intvInfo && $intvInfo['status'] === 'mended');
+
+                if ($isMended) {
+                    $mendedInRiskCount++;
+                    continue;
+                }
 
                 if (str_contains($labelLower, 'high') || str_contains($label, 'Tier 3')) {
                     $highRiskCount++;
@@ -158,7 +167,7 @@
                 }
             }
 
-            $trackedStudentsCount = count($currentRiskRows);
+            $trackedStudentsCount = count($currentRiskRows) - $mendedInRiskCount;
         @endphp
 
         <div class="row g-3 mb-4">
@@ -199,7 +208,11 @@
                     Current month risk distribution:
                     <span class="fw-semibold text-danger">{{ $highRiskCount }} high</span>,
                     <span class="fw-semibold text-warning">{{ $mediumRiskCount }} medium</span>,
-                    <span class="fw-semibold text-success">{{ $lowRiskCount }} low</span>.
+                    <span class="fw-semibold text-success">{{ $lowRiskCount }} low</span>
+                    @if($mendedInRiskCount > 0)
+                        , <span class="fw-semibold text-muted">{{ $mendedInRiskCount }} already mended</span>
+                    @endif
+                    .
                 </p>
             </div>
         </div>
@@ -362,144 +375,6 @@
             </div>
         </div>
 
-        <div class="row g-4 mb-4">
-            <div class="col-12">
-                <div class="card shadow-sm">
-                    <div class="card-header py-3 section-header">
-                        <h6 class="m-0 fw-bold">Early Intervention Queue</h6>
-                    </div>
-                    <div class="card-body">
-                        <p class="text-muted small mb-3">
-                            Students flagged for immediate intervention based on declining trends.
-                        </p>
-                        @if (!empty($interventionQueue))
-                            <div class="table-responsive">
-                                <table class="table table-sm table-hover align-middle" id="interventionTable">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Student</th>
-                                            <th style="width: 115px;">Severity</th>
-                                            <th>Reason</th>
-                                            <th style="width: 140px;">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($interventionQueue as $item)
-                                            @php
-                                                $severity = $item['severity'] ?? 'warning';
-                                                $severityClass =
-                                                    $severity === 'critical'
-                                                        ? 'severity-badge-critical'
-                                                        : 'severity-badge-warning';
-                                            @endphp
-                                            <tr>
-                                                <td>
-                                                    <strong>{{ $item['name'] ?? '—' }}</strong>
-                                                    <div class="text-muted small">{{ $item['class_label'] ?? 'N/A' }}
-                                                    </div>
-                                                </td>
-                                                <td>
-                                                    <span
-                                                        class="badge {{ $severityClass }}">{{ ucfirst($severity) }}</span>
-                                                </td>
-                                                <td>
-                                                    <div class="small mb-1">
-                                                        {{ implode('; ', $item['reason_tags'] ?? []) }}
-                                                    </div>
-                                                    <div class="small text-muted">
-                                                        {{ $item['recommended_action'] ?? '' }}
-                                                    </div>
-                                                </td>
-                                                <td>
-                                                    @if (!empty($item['student_id']))
-                                                        <div class="d-flex flex-column gap-1">
-                                                            <a href="{{ route('teacher.students.show', $item['student_id']) }}"
-                                                                class="btn btn-outline-primary btn-sm">Profile</a>
-                                                            <a href="{{ route('teacher.attendance.records', ['student_id' => $item['student_id']]) }}"
-                                                                class="btn btn-outline-secondary btn-sm">Attendance</a>
-                                                        </div>
-                                                    @else
-                                                        <span class="text-muted small">No action</span>
-                                                    @endif
-                                                </td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        @else
-                            <div class="text-center text-muted py-4">
-                                <i class="fas fa-shield-check fa-2x mb-2"></i>
-                                <p class="mb-0">No immediate intervention required.</p>
-                            </div>
-                        @endif
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-12">
-                <div class="card shadow-sm">
-                    <div class="card-header py-3 section-header">
-                        <h6 class="m-0 fw-bold">Declining Attendance Trends</h6>
-                    </div>
-                    <div class="card-body">
-                        <p class="text-muted small mb-3">
-                            Warning at 5-point drop and critical at 10-point drop from previous month.
-                        </p>
-                        @if (!empty($decliningTrendRows))
-                            <div class="table-responsive">
-                                <table class="table table-sm table-hover align-middle" id="decliningTrendTable">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Student</th>
-                                            <th>Class</th>
-                                            <th class="text-center" style="width: 140px;">Previous Month</th>
-                                            <th class="text-center" style="width: 140px;">Current Month</th>
-                                            <th class="text-center" style="width: 120px;">Drop</th>
-                                            <th class="text-center" style="width: 120px;">Severity</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($decliningTrendRows as $item)
-                                            @php
-                                                $severity = $item['severity'] ?? 'warning';
-                                                $severityClass =
-                                                    $severity === 'critical'
-                                                        ? 'severity-badge-critical'
-                                                        : 'severity-badge-warning';
-                                            @endphp
-                                            <tr>
-                                                <td><strong>{{ $item['name'] ?? '—' }}</strong></td>
-                                                <td>{{ $item['class_label'] ?? 'N/A' }}</td>
-                                                <td class="text-center">
-                                                    {{ number_format((float) ($item['att_past1'] ?? 0), 1) }}%
-                                                </td>
-                                                <td class="text-center">
-                                                    {{ number_format((float) ($item['att_current'] ?? 0), 1) }}%
-                                                </td>
-                                                <td class="text-center text-danger fw-semibold">
-                                                    {{ number_format((float) ($item['attendance_drop'] ?? 0), 1) }}
-                                                </td>
-                                                <td class="text-center">
-                                                    <span
-                                                        class="badge {{ $severityClass }}">{{ ucfirst($severity) }}</span>
-                                                </td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        @else
-                            <div class="text-center text-muted py-4">
-                                <i class="fas fa-chart-line fa-2x mb-2"></i>
-                                <p class="mb-0">No declining attendance trends detected.</p>
-                            </div>
-                        @endif
-                    </div>
-                </div>
-            </div>
-        </div>
-
         <div class="row mt-4">
             <div class="col-12">
                 <div class="card shadow mb-4">
@@ -587,6 +462,7 @@
                                                     <th>Student Name</th>
                                                     <th class="text-center" style="width: 280px;">Forecasted Attendance
                                                     </th>
+                                                    <th class="text-center" style="width: 160px;">Status</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -602,17 +478,22 @@
                                                         );
                                                         $riskCategory =
                                                             $riskCategory === 'mid' ? 'medium' : $riskCategory;
+                                                        $labelLower = strtolower($displayRiskLabel);
                                                         $riskBadge = match (true) {
-                                                            str_contains($riskCategory, 'high') ||
-                                                                str_contains($displayRiskLabel, 'High')
-                                                                => 'bg-danger',
-                                                            str_contains($riskCategory, 'medium') ||
-                                                                str_contains($displayRiskLabel, 'Medium')
+                                                            str_contains($labelLower, 'high') => 'bg-danger',
+                                                            str_contains($labelLower, 'medium') ||
+                                                                str_contains($labelLower, 'mid')
                                                                 => 'bg-warning text-dark',
                                                             default => 'bg-success',
                                                         };
+
+                                                        $studentId = $row['Student_ID'] ?? null;
+                                                        $interventionInfo = $studentId ? ($interventionStatusMap[$studentId] ?? null) : null;
+                                                        $effectiveRiskCategory = ($interventionInfo && $interventionInfo['status'] === 'mended')
+                                                            ? 'mended'
+                                                            : $riskCategory;
                                                     @endphp
-                                                    <tr data-risk-level="{{ $riskCategory }}">
+                                                    <tr data-risk-level="{{ $effectiveRiskCategory }}">
                                                         <td>
                                                             <strong>{{ $row['Name'] ?? '—' }}</strong>
                                                         </td>
@@ -624,6 +505,24 @@
                                                             <small
                                                                 class="text-muted">{{ number_format($forecastAtt, 1) }}%
                                                                 forecast</small>
+                                                        </td>
+                                                        <td class="text-center">
+                                                            @if($interventionInfo && $interventionInfo['status'] === 'mended')
+                                                                <span class="badge bg-success"><i class="fas fa-check-circle me-1"></i>Done</span>
+                                                            @elseif($interventionInfo && $interventionInfo['status'] === 'pending')
+                                                                <span class="badge bg-warning text-dark"><i class="fas fa-clock me-1"></i>Pending</span>
+                                                            @elseif(str_contains($riskCategory, 'high') || str_contains($displayRiskLabel, 'High') || str_contains($riskCategory, 'medium') || str_contains($displayRiskLabel, 'Medium'))
+                                                                <button class="btn btn-outline-warning btn-sm flag-student-btn"
+                                                                        data-student-id="{{ $studentId }}"
+                                                                        data-student-name="{{ $row['Name'] ?? '' }}"
+                                                                        data-risk-label="{{ $displayRiskLabel }}"
+                                                                        data-forecast-pct="{{ $forecastAtt }}"
+                                                                        title="Flag this student for intervention">
+                                                                    <i class="fas fa-flag me-1"></i> Flag
+                                                                </button>
+                                                            @else
+                                                                <span class="text-muted small">—</span>
+                                                            @endif
                                                         </td>
                                                     </tr>
                                                 @endforeach
@@ -680,6 +579,7 @@
                                                     <th>Student Name</th>
                                                     <th class="text-center" style="width: 280px;">Forecasted Attendance
                                                     </th>
+                                                    <th class="text-center" style="width: 160px;">Status</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -695,17 +595,22 @@
                                                         );
                                                         $riskCategory =
                                                             $riskCategory === 'mid' ? 'medium' : $riskCategory;
+                                                        $labelLower = strtolower($displayRiskLabel);
                                                         $riskBadge = match (true) {
-                                                            str_contains($riskCategory, 'high') ||
-                                                                str_contains($displayRiskLabel, 'High')
-                                                                => 'bg-danger',
-                                                            str_contains($riskCategory, 'medium') ||
-                                                                str_contains($displayRiskLabel, 'Medium')
+                                                            str_contains($labelLower, 'high') => 'bg-danger',
+                                                            str_contains($labelLower, 'medium') ||
+                                                                str_contains($labelLower, 'mid')
                                                                 => 'bg-warning text-dark',
                                                             default => 'bg-success',
                                                         };
+
+                                                        $studentId3 = $row['Student_ID'] ?? null;
+                                                        $interventionInfo3 = $studentId3 ? ($interventionStatusMap[$studentId3] ?? null) : null;
+                                                        $effectiveRiskCategory3 = ($interventionInfo3 && $interventionInfo3['status'] === 'mended')
+                                                            ? 'mended'
+                                                            : $riskCategory;
                                                     @endphp
-                                                    <tr data-risk-level="{{ $riskCategory }}">
+                                                    <tr data-risk-level="{{ $effectiveRiskCategory3 }}">
                                                         <td>
                                                             <strong>{{ $row['Name'] ?? '—' }}</strong>
                                                         </td>
@@ -717,6 +622,24 @@
                                                             <small
                                                                 class="text-muted">{{ number_format($forecastAtt, 1) }}%
                                                                 forecast</small>
+                                                        </td>
+                                                        <td class="text-center">
+                                                            @if($interventionInfo3 && $interventionInfo3['status'] === 'mended')
+                                                                <span class="badge bg-success"><i class="fas fa-check-circle me-1"></i>Done</span>
+                                                            @elseif($interventionInfo3 && $interventionInfo3['status'] === 'pending')
+                                                                <span class="badge bg-warning text-dark"><i class="fas fa-clock me-1"></i>Pending</span>
+                                                            @elseif(str_contains($riskCategory, 'high') || str_contains($displayRiskLabel, 'High') || str_contains($riskCategory, 'medium') || str_contains($displayRiskLabel, 'Medium'))
+                                                                <button class="btn btn-outline-warning btn-sm flag-student-btn"
+                                                                        data-student-id="{{ $studentId3 }}"
+                                                                        data-student-name="{{ $row['Name'] ?? '' }}"
+                                                                        data-risk-label="{{ $displayRiskLabel }}"
+                                                                        data-forecast-pct="{{ $forecastAtt }}"
+                                                                        title="Flag this student for intervention">
+                                                                    <i class="fas fa-flag me-1"></i> Flag
+                                                                </button>
+                                                            @else
+                                                                <span class="text-muted small">—</span>
+                                                            @endif
                                                         </td>
                                                     </tr>
                                                 @endforeach
@@ -839,7 +762,6 @@
                                         <p>No engagement data available.</p>
                                     </div>
                                 @endif
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -868,6 +790,309 @@
             </div>
         </div>
     @endif
+
+            <div class="row g-4 mb-4">
+            <div class="col-12">
+                <div class="card shadow-sm">
+                    <div class="card-header py-3 section-header">
+                        <h6 class="m-0 fw-bold">Early Intervention</h6>
+                    </div>
+                    <div class="card-body">
+                        <ul class="nav nav-tabs nav-fill mb-3" id="earlyInterventionTabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active" id="queue-tab" data-bs-toggle="tab"
+                                    data-bs-target="#queue-content" type="button" role="tab"
+                                    aria-controls="queue-content" aria-selected="true">
+                                    Queue
+                                    <span class="badge bg-primary text-white ms-1">{{ count($interventionQueue ?? []) }}</span>
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" id="mended-tab" data-bs-toggle="tab"
+                                    data-bs-target="#mended-content" type="button" role="tab"
+                                    aria-controls="mended-content" aria-selected="false">
+                                    Mended
+                                    <span class="badge bg-success ms-1">{{ count($mendedInterventions ?? []) }}</span>
+                                </button>
+                            </li>
+                        </ul>
+                        <div class="tab-content" id="earlyInterventionTabContent">
+                            <!-- Queue Tab -->
+                            <div class="tab-pane fade show active" id="queue-content" role="tabpanel" aria-labelledby="queue-tab">
+                                <p class="text-muted small mb-3">
+                                    Students flagged for immediate intervention based on declining trends or manual flagging.
+                                </p>
+                                @if (!empty($interventionQueue))
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-hover align-middle" id="interventionTable">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Student</th>
+                                                    <th style="width: 115px;">Severity</th>
+                                                    <th>Reason</th>
+                                                    <th style="width: 100px;">Flag Status</th>
+                                                    <th style="width: 180px;">Action</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach ($interventionQueue as $item)
+                                                    @php
+                                                        $severity = $item['severity'] ?? 'warning';
+                                                        $severityClass =
+                                                            $severity === 'critical'
+                                                                ? 'severity-badge-critical'
+                                                                : 'severity-badge-warning';
+                                                        $itemIntervention = !empty($item['student_id']) ? ($interventionStatusMap[$item['student_id']] ?? null) : null;
+                                                    @endphp
+                                                    <tr>
+                                                        <td>
+                                                            <strong>{{ $item['name'] ?? '—' }}</strong>
+                                                            <div class="text-muted small">{{ $item['class_label'] ?? 'N/A' }}
+                                                            </div>
+                                                        </td>
+                                                        <td>
+                                                            <span
+                                                                class="badge {{ $severityClass }}">{{ ucfirst($severity) }}</span>
+                                                        </td>
+                                                        <td>
+                                                            <div class="small mb-1">
+                                                                {{ implode('; ', $item['reason_tags'] ?? []) }}
+                                                            </div>
+                                                            <div class="small text-muted">
+                                                                {{ $item['recommended_action'] ?? '' }}
+                                                            </div>
+                                                        </td>
+                                                        <td class="text-center">
+                                                            @if($itemIntervention && $itemIntervention['status'] === 'pending')
+                                                                <span class="badge bg-warning text-dark"><i class="fas fa-clock me-1"></i>Pending</span>
+                                                            @else
+                                                                <span class="badge bg-light text-dark border">Unflagged</span>
+                                                            @endif
+                                                        </td>
+                                                        <td>
+                                                            @if (!empty($item['student_id']))
+                                                                <div class="d-flex flex-column gap-1">
+                                                                    @if($itemIntervention && $itemIntervention['status'] === 'pending')
+                                                                        <button class="btn btn-success btn-sm mend-btn"
+                                                                                data-intervention-id="{{ $itemIntervention['id'] }}"
+                                                                                title="Mark as mended (resolved)">
+                                                                            <i class="fas fa-check me-1"></i> Mended
+                                                                        </button>
+                                                                    @elseif(!$itemIntervention)
+                                                                        <button class="btn btn-outline-warning btn-sm flag-student-btn"
+                                                                                data-student-id="{{ $item['student_id'] }}"
+                                                                                data-student-name="{{ $item['name'] ?? '' }}"
+                                                                                data-risk-label="{{ ucfirst($severity) }}"
+                                                                                data-forecast-pct="{{ $item['risk_display_pct'] ?? 0 }}"
+                                                                                title="Flag this student for intervention">
+                                                                            <i class="fas fa-flag me-1"></i> Flag
+                                                                        </button>
+                                                                    @endif
+                                                                    <div class="d-flex gap-1">
+                                                                        <a href="{{ route('teacher.students.show', $item['student_id']) }}"
+                                                                            class="btn btn-outline-primary btn-sm">Profile</a>
+                                                                        <a href="{{ route('teacher.attendance.records', ['student_id' => $item['student_id']]) }}"
+                                                                            class="btn btn-outline-secondary btn-sm">Attendance</a>
+                                                                    </div>
+                                                                </div>
+                                                            @else
+                                                                <span class="text-muted small">No action</span>
+                                                            @endif
+                                                        </td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                @else
+                                    <div class="text-center text-muted py-4">
+                                        <i class="fas fa-shield-check fa-2x mb-2"></i>
+                                        <p class="mb-0">No immediate intervention required.</p>
+                                    </div>
+                                @endif
+                            </div>
+                            <!-- Mended Tab -->
+                            <div class="tab-pane fade" id="mended-content" role="tabpanel" aria-labelledby="mended-tab">
+                                <p class="text-muted small mb-3">
+                                    Students who have been flagged for intervention and marked as mended (resolved).
+                                </p>
+                                @if(!empty($mendedInterventions) && count($mendedInterventions) > 0)
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-hover align-middle" id="mendedTable">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Student Name</th>
+                                                    <th class="text-center" style="width: 150px;">Risk Level</th>
+                                                    <th>Remarks</th>
+                                                    <th class="text-center" style="width: 130px;">Flagged On</th>
+                                                    <th class="text-center" style="width: 130px;">Mended On</th>
+                                                    <th class="text-center" style="width: 140px;">Action</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach($mendedInterventions as $item)
+                                                    <tr>
+                                                        <td><strong>{{ $item['student_name'] }}</strong></td>
+                                                        <td class="text-center">
+                                                            <span class="badge bg-success">Mended</span>
+                                                            <br>
+                                                            <small class="text-muted">{{ number_format($item['forecast_pct'], 1) }}% forecast</small>
+                                                        </td>
+                                                        <td>
+                                                            @if($item['remarks'])
+                                                                {{ $item['remarks'] }}
+                                                            @else
+                                                                <span class="text-muted fst-italic">No remarks</span>
+                                                            @endif
+                                                        </td>
+                                                        <td class="text-center">{{ $item['created_at'] ?? '—' }}</td>
+                                                        <td class="text-center">{{ $item['resolved_at'] ?? '—' }}</td>
+                                                        <td class="text-center">
+                                                            <button class="btn btn-outline-secondary btn-sm reopen-btn"
+                                                                    data-intervention-id="{{ $item['intervention_id'] }}"
+                                                                    title="Reopen this intervention">
+                                                                <i class="fas fa-undo me-1"></i> Reopen
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                @else
+                                    <div class="text-center text-muted py-4">
+                                        <i class="fas fa-check-circle fa-2x mb-2"></i>
+                                        <p class="mb-0">No mended students yet. Flag high-risk students and mark them as mended once resolved.</p>
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12">
+                <div class="card shadow-sm">
+                    <div class="card-header py-3 section-header">
+                        <h6 class="m-0 fw-bold">Declining Attendance Trends</h6>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted small mb-3">
+                            Warning at 5-point drop and critical at 10-point drop from previous month.
+                        </p>
+                        @if (!empty($decliningTrendRows))
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover align-middle" id="decliningTrendTable">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Student</th>
+                                            <th>Class</th>
+                                            <th class="text-center" style="width: 140px;">Previous Month</th>
+                                            <th class="text-center" style="width: 140px;">Current Month</th>
+                                            <th class="text-center" style="width: 120px;">Drop</th>
+                                            <th class="text-center" style="width: 120px;">Severity</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($decliningTrendRows as $item)
+                                            @php
+                                                $severity = $item['severity'] ?? 'warning';
+                                                $severityClass =
+                                                    $severity === 'critical'
+                                                        ? 'severity-badge-critical'
+                                                        : 'severity-badge-warning';
+                                            @endphp
+                                            <tr>
+                                                <td><strong>{{ $item['name'] ?? '—' }}</strong></td>
+                                                <td>{{ $item['class_label'] ?? 'N/A' }}</td>
+                                                <td class="text-center">
+                                                    {{ number_format((float) ($item['att_past1'] ?? 0), 1) }}%
+                                                </td>
+                                                <td class="text-center">
+                                                    {{ number_format((float) ($item['att_current'] ?? 0), 1) }}%
+                                                </td>
+                                                <td class="text-center text-danger fw-semibold">
+                                                    {{ number_format((float) ($item['attendance_drop'] ?? 0), 1) }}
+                                                </td>
+                                                <td class="text-center">
+                                                    <span
+                                                        class="badge {{ $severityClass }}">{{ ucfirst($severity) }}</span>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @else
+                            <div class="text-center text-muted py-4">
+                                <i class="fas fa-chart-line fa-2x mb-2"></i>
+                                <p class="mb-0">No declining attendance trends detected.</p>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    <!-- Flag Intervention Modal -->
+    <div class="modal fade" id="flagInterventionModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title">
+                        <i class="fas fa-flag text-warning me-2"></i>Flag High-Risk Student
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-1">
+                        <strong id="flagStudentName"></strong>
+                        <span class="badge bg-danger ms-2" id="flagRiskLabel"></span>
+                        <span class="text-muted small" id="flagForecastPct"></span>
+                    </p>
+                    <div class="mb-2 mt-3">
+                        <label for="flagRemarks" class="form-label">Remarks <span class="text-muted small">(optional)</span></label>
+                        <textarea id="flagRemarks" class="form-control" rows="3"
+                            placeholder="Describe the intervention or concern..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-warning" id="submitFlagBtn">
+                        <i class="fas fa-flag me-1"></i>Flag for Intervention
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mend Intervention Modal -->
+    <div class="modal fade" id="mendInterventionModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title">
+                        <i class="fas fa-check-circle text-success me-2"></i>Mark as Mended
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Confirm that this student's intervention has been resolved.</p>
+                    <div class="mb-2">
+                        <label for="mendRemarks" class="form-label">Additional Remarks <span class="text-muted small">(optional)</span></label>
+                        <textarea id="mendRemarks" class="form-control" rows="3"
+                            placeholder="Describe the outcome of the intervention..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-success" id="submitMendBtn">
+                        <i class="fas fa-check me-1"></i>Mark as Mended
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @push('scripts')
@@ -900,7 +1125,7 @@
             };
 
             // Initialize DataTables for each table
-            let table1, table2, table3, recognitionTable, interventionTable, decliningTrendTable;
+            let table1, table2, table3, table4, recognitionTable, interventionTable, decliningTrendTable;
 
             // Table 1: Current Month Risk - sort by risk (column 1) descending
             if (document.getElementById('riskTable1')) {
@@ -908,13 +1133,16 @@
                     ...dataTableOptions,
                     order: [
                         [1, 'desc']
-                    ], // Sort by Risk Level descending (now column 1)
+                    ],
                     columnDefs: [{
                             orderable: true,
                             targets: [0, 1]
                         },
                         {
-                            // Extract numeric percent from the badge for sorting
+                            orderable: false,
+                            targets: [2]
+                        },
+                        {
                             type: 'num',
                             targets: [1],
                             render: function(data, type, row) {
@@ -935,16 +1163,19 @@
                     ...dataTableOptions,
                     order: [
                         [1, 'desc']
-                    ], // Sort by Predicted Risk descending (now column 1)
+                    ],
                     columnDefs: [{
                             orderable: true,
                             targets: [0, 1]
                         },
                         {
-                            // Extract numeric percent from the badge for sorting
+                            orderable: false,
+                            targets: [2]
+                        },
+                        {
                             type: 'num',
                             targets: [1],
-                            render: function(data, type, row) {
+                            render: function(data, type) {
                                 if (type === 'sort' || type === 'type') {
                                     const match = $(data).text().match(/(\d+)/);
                                     return match ? parseInt(match[1]) : 0;
@@ -1005,7 +1236,7 @@
                         },
                         {
                             orderable: false,
-                            targets: [3]
+                            targets: [3, 4]
                         }
                     ]
                 });
@@ -1031,6 +1262,25 @@
                                 }
                                 return data;
                             }
+                        }
+                    ]
+                });
+            }
+
+            // Mended Students Table
+            if (document.getElementById('mendedTable')) {
+                table4 = $('#mendedTable').DataTable({
+                    ...dataTableOptions,
+                    order: [
+                        [4, 'desc']
+                    ],
+                    columnDefs: [{
+                            orderable: true,
+                            targets: [0, 1, 3, 4]
+                        },
+                        {
+                            orderable: false,
+                            targets: [2, 5]
                         }
                     ]
                 });
@@ -1116,6 +1366,13 @@
 
             // Initialize risk filter tabs after DataTables
             initRiskFilterTabs();
+
+            // Adjust columns for mended table when Done tab is shown
+            $('a[data-bs-toggle="tab"]').on('shown.bs.tab', function(e) {
+                if (e.target.id === 'mended-tab' && table4) {
+                    table4.columns.adjust().draw(false);
+                }
+            });
 
             // Table 2: Student Insights - sort by engagement score descending
             if (document.getElementById('insightsTable')) {
@@ -1225,6 +1482,7 @@
                 if (table1) table1.search(term).draw();
                 if (table2) table2.search(term).draw();
                 if (table3) table3.search(term).draw();
+                if (table4) table4.search(term).draw();
                 if (recognitionTable) recognitionTable.search(term).draw();
                 if (interventionTable) interventionTable.search(term).draw();
                 if (decliningTrendTable) decliningTrendTable.search(term).draw();
@@ -1349,6 +1607,157 @@
             }
 
             // Server already rendered the correct options - no need to repopulate on load
+
+            // Intervention Flag/Mend/Reopen button handlers
+            let pendingInterventionId = null;
+
+            function showToast(message, type) {
+                const container = document.getElementById('toast-container');
+                if (!container) return;
+                const colors = { success: '#198754', danger: '#dc3545', warning: '#ffc107' };
+                const bg = colors[type] || '#6c757d';
+                const html = `<div class="toast align-items-center text-white border-0 show" role="alert"
+                    style="background-color: ${bg};" data-bs-delay="3000">
+                    <div class="d-flex">
+                        <div class="toast-body">${message}</div>
+                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                    </div>
+                </div>`;
+                container.insertAdjacentHTML('beforeend', html);
+                setTimeout(() => { if (container.lastElementChild) container.lastElementChild.remove(); }, 3500);
+            }
+
+            // Flag button: open modal with student info
+            document.addEventListener('click', function(e) {
+                const flagBtn = e.target.closest('.flag-student-btn');
+                if (flagBtn) {
+                    e.preventDefault();
+                    document.getElementById('flagStudentName').textContent = flagBtn.dataset.studentName || '';
+                    document.getElementById('flagRiskLabel').textContent = flagBtn.dataset.riskLabel || '';
+                    document.getElementById('flagForecastPct').textContent =
+                        '(' + parseFloat(flagBtn.dataset.forecastPct || 0).toFixed(1) + '% forecast)';
+                    document.getElementById('flagRemarks').value = '';
+                    document.getElementById('submitFlagBtn').dataset.studentId = flagBtn.dataset.studentId;
+                    document.getElementById('submitFlagBtn').dataset.riskLabel = flagBtn.dataset.riskLabel;
+                    document.getElementById('submitFlagBtn').dataset.forecastPct = flagBtn.dataset.forecastPct;
+                    const modal = new bootstrap.Modal(document.getElementById('flagInterventionModal'));
+                    modal.show();
+                }
+            });
+
+            document.getElementById('submitFlagBtn')?.addEventListener('click', function() {
+                const btn = this;
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Saving...';
+                const studentId = parseInt(btn.dataset.studentId);
+                const riskLabel = btn.dataset.riskLabel;
+                const forecastPct = parseFloat(btn.dataset.forecastPct || 0);
+                const remarks = document.getElementById('flagRemarks').value;
+
+                fetch('{{ route("teacher.analytics.intervention.flag") }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                    },
+                    body: JSON.stringify({
+                        student_id: studentId,
+                        risk_label: riskLabel,
+                        forecast_pct: forecastPct,
+                        remarks: remarks || null
+                    })
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        bootstrap.Modal.getInstance(document.getElementById('flagInterventionModal'))?.hide();
+                        showToast(data.message, 'success');
+                        window.location.reload();
+                    } else {
+                        showToast(data.message || 'Failed to flag student.', 'danger');
+                    }
+                })
+                .catch(() => showToast('Network error. Please try again.', 'danger'))
+                .finally(() => {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-flag me-1"></i>Flag for Intervention';
+                });
+            });
+
+            // Mend button: open modal with intervention id
+            document.addEventListener('click', function(e) {
+                const mendBtn = e.target.closest('.mend-btn');
+                if (mendBtn) {
+                    e.preventDefault();
+                    pendingInterventionId = parseInt(mendBtn.dataset.interventionId);
+                    document.getElementById('mendRemarks').value = '';
+                    const modal = new bootstrap.Modal(document.getElementById('mendInterventionModal'));
+                    modal.show();
+                }
+            });
+
+            document.getElementById('submitMendBtn')?.addEventListener('click', function() {
+                const btn = this;
+                if (!pendingInterventionId) return;
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Saving...';
+                const remarks = document.getElementById('mendRemarks').value;
+
+                fetch('{{ route("teacher.analytics.intervention.mend", ":id") }}'.replace(':id', pendingInterventionId), {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                    },
+                    body: JSON.stringify({ remarks: remarks || null })
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        bootstrap.Modal.getInstance(document.getElementById('mendInterventionModal'))?.hide();
+                        showToast(data.message, 'success');
+                        window.location.reload();
+                    } else {
+                        showToast(data.message || 'Failed to mark as mended.', 'danger');
+                    }
+                })
+                .catch(() => showToast('Network error. Please try again.', 'danger'))
+                .finally(() => {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-check me-1"></i>Mark as Mended';
+                });
+            });
+
+            // Reopen button: confirm + AJAX
+            document.addEventListener('click', function(e) {
+                const reopenBtn = e.target.closest('.reopen-btn');
+                if (reopenBtn) {
+                    e.preventDefault();
+                    if (!confirm('Reopen this intervention? The student will be moved back to pending status.')) return;
+                    const interventionId = parseInt(reopenBtn.dataset.interventionId);
+
+                    fetch('{{ route("teacher.analytics.intervention.reopen", ":id") }}'.replace(':id', interventionId), {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                        }
+                    })
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success) {
+                            showToast(data.message, 'success');
+                            window.location.reload();
+                        } else {
+                            showToast(data.message || 'Failed to reopen.', 'danger');
+                        }
+                    })
+                    .catch(() => showToast('Network error. Please try again.', 'danger'));
+                }
+            });
         });
     </script>
 @endpush

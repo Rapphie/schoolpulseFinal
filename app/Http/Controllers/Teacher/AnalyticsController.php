@@ -10,6 +10,7 @@ use App\Models\GradeLevel;
 use App\Models\Schedule;
 use App\Models\SchoolYear;
 use App\Models\Student;
+use App\Models\StudentIntervention;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Services\PredictionClient;
@@ -173,6 +174,85 @@ class AnalyticsController extends Controller
             'duration_ms' => round((microtime(true) - $requestStartedAt) * 1000, 1),
         ]);
 
+        $teacher = Teacher::where('user_id', Auth::id())->first();
+        $interventionStatusMap = collect();
+        $mendedInterventions = collect();
+
+        if ($teacher) {
+            $allInterventions = StudentIntervention::where('teacher_id', $teacher->id)
+                ->where('school_year_id', $syId)
+                ->with('student')
+                ->get();
+
+            $interventionStatusMap = $allInterventions->mapWithKeys(function ($intervention) {
+                return [$intervention->student_id => [
+                    'status' => $intervention->status,
+                    'id' => $intervention->id,
+                    'remarks' => $intervention->remarks,
+                    'risk_context' => $intervention->risk_context,
+                    'created_at' => $intervention->created_at?->format('M d, Y'),
+                    'resolved_at' => $intervention->resolved_at?->format('M d, Y'),
+                ]];
+            });
+
+            $mendedInterventions = $allInterventions->where('status', 'mended')
+                ->map(function ($intervention) {
+                    $riskContext = $intervention->risk_context ?? [];
+
+                    return [
+                        'intervention_id' => $intervention->id,
+                        'student_id' => $intervention->student_id,
+                        'student_name' => $intervention->student?->full_name ?? '—',
+                        'risk_label' => $riskContext['risk_label'] ?? '—',
+                        'forecast_pct' => $riskContext['forecast_pct'] ?? 0,
+                        'remarks' => $intervention->remarks,
+                        'created_at' => $intervention->created_at?->format('M d, Y'),
+                        'resolved_at' => $intervention->resolved_at?->format('M d, Y'),
+                    ];
+                })->values();
+
+            // Merge manually flagged (pending) students into the intervention queue
+            // so they appear even if they don't meet the model-based drop/label criteria
+            if (isset($analyticsPayload['interventionQueue'])) {
+                $existingQueueIds = collect($analyticsPayload['interventionQueue'])
+                    ->pluck('student_id')
+                    ->filter()
+                    ->toArray();
+
+                $pendingFlags = $allInterventions->where('status', 'pending');
+                foreach ($pendingFlags as $flag) {
+                    if (in_array($flag->student_id, $existingQueueIds)) {
+                        continue;
+                    }
+
+                    $analyticsPayload['interventionQueue'][] = [
+                        'student_id' => $flag->student_id,
+                        'name' => $flag->student?->full_name ?? 'Flagged Student',
+                        'class_id' => null,
+                        'class_label' => 'N/A',
+                        'severity' => 'warning',
+                        'reason_tags' => ['Manually flagged by teacher'],
+                        'attendance_drop' => null,
+                        'risk_display_pct' => null,
+                        'recommended_action' => 'Review teacher remarks and follow up.',
+                    ];
+                }
+            }
+        }
+
+        // Remove mended students from the queue — they belong to the Mended tab
+        if (isset($analyticsPayload['interventionQueue']) && $interventionStatusMap->isNotEmpty()) {
+            $analyticsPayload['interventionQueue'] = array_values(array_filter(
+                $analyticsPayload['interventionQueue'],
+                function (array $row) use ($interventionStatusMap): bool {
+                    $studentId = $row['student_id'] ?? null;
+                    $intv = $studentId ? ($interventionStatusMap[$studentId] ?? null) : null;
+
+                    return ! ($intv && ($intv['status'] ?? '') === 'mended');
+                }
+            ));
+        }
+
         return view('teacher.analytics.absenteeism', array_merge(
             [
                 'classesForSelect' => $classesForSelect,
@@ -182,6 +262,8 @@ class AnalyticsController extends Controller
                 'analyticsScopeMode' => $analyticsScopeMode,
                 'canViewHonors' => $canViewHonors,
                 'analyticsAccessNotice' => $analyticsAccessNotice,
+                'interventionStatusMap' => $interventionStatusMap,
+                'mendedInterventions' => $mendedInterventions,
             ],
             $analyticsPayload,
             [
@@ -227,6 +309,69 @@ class AnalyticsController extends Controller
         })->values();
 
         return response()->json(['classes' => $classOptions]);
+    }
+
+    public function flagStudent(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $request->validate([
+            'student_id' => ['required', 'integer', 'exists:students,id'],
+            'risk_label' => ['required', 'string'],
+            'forecast_pct' => ['required', 'numeric'],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $teacher = Teacher::where('user_id', Auth::id())->first();
+        if (! $teacher) {
+            return response()->json(['success' => false, 'message' => 'Only teachers can flag students.'], 403);
+        }
+
+        $activeSchoolYear = SchoolYear::where('is_active', true)->first();
+
+        StudentIntervention::updateOrCreate(
+            [
+                'student_id' => (int) $request->student_id,
+                'school_year_id' => $activeSchoolYear?->id,
+            ],
+            [
+                'teacher_id' => $teacher->id,
+                'status' => 'pending',
+                'remarks' => $request->remarks ?: null,
+                'risk_context' => [
+                    'risk_label' => $request->risk_label,
+                    'forecast_pct' => (float) $request->forecast_pct,
+                ],
+            ]
+        );
+
+        return response()->json(['success' => true, 'message' => 'Student flagged for intervention.']);
+    }
+
+    public function mendIntervention(Request $request, StudentIntervention $intervention): \Illuminate\Http\JsonResponse
+    {
+        $teacher = Teacher::where('user_id', Auth::id())->first();
+        if (! $teacher || (int) $intervention->teacher_id !== (int) $teacher->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
+        }
+
+        $request->validate([
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $intervention->markAsMended($request->remarks ?: null);
+
+        return response()->json(['success' => true, 'message' => 'Intervention marked as mended.']);
+    }
+
+    public function reopenIntervention(Request $request, StudentIntervention $intervention): \Illuminate\Http\JsonResponse
+    {
+        $teacher = Teacher::where('user_id', Auth::id())->first();
+        if (! $teacher || (int) $intervention->teacher_id !== (int) $teacher->id) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
+        }
+
+        $intervention->markAsPending();
+
+        return response()->json(['success' => true, 'message' => 'Intervention reopened.']);
     }
 
     private function buildEmptyAbsenteeismPayload(): array
