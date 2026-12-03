@@ -218,6 +218,8 @@ Real bugs found by the new suite:
 
 - [x] **Section manage view decomposed (round 44).** `admin/sections/manage.blade.php` (651 lines) -> 213 + `schedule-and-modals` partial (439). The schedule table and every modal share one conditional wrapper, so they balance only as a unit; extracted as one validated partial after per-block compile probing.
 
+- [x] **Marker-based view splitter + two more views (round 45).** Reusable tool `storage/.../split-view-by-markers.php` splits a Blade view at HTML-comment markers, compile-validating each block and keeping unbalanced blocks inline. Applied: `teacher/students/show` 650 -> 342 (3 partials), `teacher/assessments/index` 683 -> 523 (2 modal partials).
+
 ## Verification commands
 
 ```bash
