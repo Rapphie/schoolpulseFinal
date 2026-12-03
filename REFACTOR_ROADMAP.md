@@ -188,12 +188,19 @@ Still open:
       `StudentProfile`, `StudentIntervention` expose `STATUS_*` constants +
       `STATUSES`; validation rules/defaults/scopes reference them;
       `StatusConstantsTest` diffs the lists against the live DB enums.
-- [ ] Convert remaining inline validation to FormRequests (round 29
-      extracted `StoreTeacherRequest`/`UpdateTeacherRequest` and
-      `StoreGradeLevelRequest`/`UpdateGradeLevelRequest`; ~45 `validate()`
-      calls remain in ClassroomSectionController, AssessmentController,
-      OralParticipationController, EnrollmentController, ScheduleController,
-      attendance/student/analytics controllers).
+- [ ] Convert remaining inline validation to FormRequests. **Progress:
+      29 → 35 `validate()` calls left (64 at round 28).** Extracted so far:
+      Teacher store/update, GradeLevel store/update,
+      ClassroomSection store/update/assignAdviser/updateCapacity/
+      storeSchedule/enrollStudent/updateStudent/renameSection,
+      assessment scores/quick-add/max-score/weights.
+- [x] **Dead assessment-create path removed (round 30).** The routed
+      `teacher.assessments.create` form validated a legacy type vocabulary
+      (`quiz`, `exam`, ...) that the `assessments.type` enum rejects, so any
+      submission crashed — while the index page's quick-add modal is the
+      working path. Removed the route, `create()`/`store()` methods, the
+      orphaned view, and the coverage-test entry. `Assessment::TYPES`
+      constants added and guarded by `StatusConstantsTest`.
 - [ ] File-import endpoint scoping.
 - [ ] Remaining N+1 cleanups listed under Phase 4.
 - [ ] Move admin-view/session logic out of the `SchoolYear` model.

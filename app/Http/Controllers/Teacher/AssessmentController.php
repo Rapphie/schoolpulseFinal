@@ -3,7 +3,11 @@
 namespace App\Http\Controllers\Teacher;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Teacher\QuickAddAssessmentRequest;
 use App\Http\Requests\Teacher\SaveGradesRequest;
+use App\Http\Requests\Teacher\UpdateAssessmentScoresRequest;
+use App\Http\Requests\Teacher\UpdateAssessmentWeightsRequest;
+use App\Http\Requests\Teacher\UpdateMaxScoreRequest;
 use App\Models\Assessment;
 use App\Models\AssessmentScore;
 use App\Models\Classes;
@@ -231,14 +235,6 @@ class AssessmentController extends Controller
         ]);
     }
 
-    public function create(Classes $class)
-    {
-        // Get subjects assigned to this class via schedules
-        $subjects = $class->schedules()->with('subject')->get()->pluck('subject')->unique();
-
-        return view('teacher.assessments.create', compact('class', 'subjects'));
-    }
-
     public function list()
     {
         $teacher = Auth::user()->teacher;
@@ -272,40 +268,6 @@ class AssessmentController extends Controller
             ->values();
 
         return view('teacher.assessments.list', compact('classes', 'teacher'));
-    }
-
-    /**
-     * Store a new assessment in the database.
-     */
-    public function store(Request $request, Classes $class)
-    {
-        $userId = Auth::id();
-        $teacher = Teacher::where('user_id', $userId)->first();
-        // Check if the authenticated user is actually a teacher
-        if (! $teacher) {
-            return redirect()->back()->with('error', 'You must be a registered teacher to create assessments.');
-        }
-        $request->validate([
-            'subject_id' => 'required|exists:subjects,id',
-            'name' => 'required|string|max:255',
-            'type' => 'required|in:quiz,exam,assignment,project,performance_task',
-            'max_score' => 'nullable|numeric|min:1|max:1000',
-            'quarter' => 'required|integer|in:1,2,3,4',
-            'assessment_date' => 'required|date',
-        ]);
-
-        $class->assessments()->create([
-            'subject_id' => $request->subject_id,
-            'teacher_id' => $teacher->id,
-            'school_year_id' => $class->school_year_id,
-            'name' => $request->name,
-            'type' => $request->type,
-            'max_score' => $request->max_score,
-            'quarter' => $request->quarter,
-            'assessment_date' => $request->assessment_date,
-        ]);
-
-        return redirect()->route('teacher.assessments.index', $class)->with('success', 'Assessment created successfully.');
     }
 
     /**
@@ -343,7 +305,7 @@ class AssessmentController extends Controller
     /**
      * Update or create scores for students.
      */
-    public function updateScores(Request $request, Classes $class, Assessment $assessment)
+    public function updateScores(UpdateAssessmentScoresRequest $request, Classes $class, Assessment $assessment)
     {
         abort_unless($request->user()->can('access', $class), 403, 'You do not have access to this class.');
         abort_unless((int) $assessment->class_id === (int) $class->id, 404, 'Assessment not found for this class.');
@@ -357,19 +319,7 @@ class AssessmentController extends Controller
             return redirect()->back()->with('error', 'Please set the maximum score (total items) for this assessment before entering scores.');
         }
 
-        // Validate the incoming scores data
-        $rules = [
-            'scores' => 'required|array',
-            'scores.*.student_id' => 'required|exists:students,id',
-            'scores.*.score' => ['nullable', 'numeric', 'min:0', 'max:'.$assessment->max_score],
-            'scores.*.remarks' => 'nullable|string|max:255',
-        ];
-
-        $messages = [
-            'scores.*.score.max' => 'The score for a student cannot exceed the maximum score of '.$assessment->max_score.'.',
-        ];
-
-        $request->validate($rules, $messages);
+        $validated = $request->validated();
 
         foreach ($request->scores as $studentId => $data) {
             $score = $data['score'] ?? null;
@@ -672,15 +622,9 @@ class AssessmentController extends Controller
     /**
      * Quick add assessment directly from the grade management page.
      */
-    public function quickAddAssessment(Request $request, Classes $class)
+    public function quickAddAssessment(QuickAddAssessmentRequest $request, Classes $class)
     {
-        $request->validate([
-            'subject_id' => 'required|exists:subjects,id',
-            'name' => 'required|string|max:255',
-            'type' => 'required|in:written_works,performance_tasks,quarterly_assessments,oral_participation',
-            'max_score' => 'nullable|numeric|min:1|max:1000',
-            'quarter' => 'required|integer|in:1,2,3,4',
-        ]);
+        $validated = $request->validated();
 
         if ($this->quarterLockService->isLocked((int) $class->school_year_id, (int) $request->quarter)) {
             return response()->json([
@@ -718,12 +662,9 @@ class AssessmentController extends Controller
     /**
      * Update maximum score for an assessment.
      */
-    public function updateMaxScore(Request $request, Classes $class)
+    public function updateMaxScore(UpdateMaxScoreRequest $request, Classes $class)
     {
-        $request->validate([
-            'assessment_id' => 'required|exists:assessments,id',
-            'max_score' => 'nullable|numeric|min:1|max:1000',
-        ]);
+        $validated = $request->validated();
 
         $teacher = Auth::user()->teacher;
 
@@ -830,7 +771,7 @@ class AssessmentController extends Controller
     /**
      * Update the assessment weights for a specific class and subject.
      */
-    public function updateWeights(Request $request, Classes $class)
+    public function updateWeights(UpdateAssessmentWeightsRequest $request, Classes $class)
     {
         $teacher = Auth::user()->teacher;
         if (! $teacher) {
@@ -840,13 +781,7 @@ class AssessmentController extends Controller
             ], 403);
         }
 
-        $request->validate([
-            'subject_id' => 'required|exists:subjects,id',
-            'written_works' => 'required|integer|min:0|max:100',
-            'performance_tasks' => 'required|integer|min:0|max:100',
-            'quarterly_assessments' => 'required|integer|min:0|max:100',
-            'is_default' => 'boolean',
-        ]);
+        $validated = $request->validated();
 
         $isDefault = filter_var($request->is_default, FILTER_VALIDATE_BOOLEAN);
         $totalWeight = $request->written_works + $request->performance_tasks + $request->quarterly_assessments;

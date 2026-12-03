@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Models\Assessment;
 use App\Models\Attendance;
 use App\Models\Enrollment;
 use App\Models\StudentIntervention;
@@ -49,5 +50,16 @@ class StatusConstantsTest extends TestCase
         $this->assertContains(Enrollment::STATUS_ENROLLED, Enrollment::STATUSES);
         $this->assertContains(StudentProfile::STATUS_PENDING, StudentProfile::STATUSES);
         $this->assertContains(StudentIntervention::STATUS_MENDED, StudentIntervention::STATUSES);
+    }
+
+    public function test_assessment_type_constants_match_database_enum(): void
+    {
+        $column = DB::selectOne("SHOW COLUMNS FROM `assessments` LIKE 'type'");
+
+        $this->assertNotNull($column);
+
+        preg_match_all("/'([^']+)'/", (string) $column->Type, $matches);
+
+        $this->assertSame($matches[1], Assessment::TYPES);
     }
 }

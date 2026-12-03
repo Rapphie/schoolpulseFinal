@@ -11,6 +11,22 @@ class Assessment extends Model
 {
     use HasFactory;
 
+    public const TYPE_WRITTEN_WORKS = 'written_works';
+
+    public const TYPE_PERFORMANCE_TASKS = 'performance_tasks';
+
+    public const TYPE_QUARTERLY_ASSESSMENTS = 'quarterly_assessments';
+
+    public const TYPE_ORAL_PARTICIPATION = 'oral_participation';
+
+    /** @var list<string> Matches the assessments.type enum. */
+    public const TYPES = [
+        self::TYPE_WRITTEN_WORKS,
+        self::TYPE_PERFORMANCE_TASKS,
+        self::TYPE_QUARTERLY_ASSESSMENTS,
+        self::TYPE_ORAL_PARTICIPATION,
+    ];
+
     protected $fillable = [
         'class_id',
         'subject_id',

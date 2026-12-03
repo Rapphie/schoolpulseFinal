@@ -58,8 +58,6 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:teacher']]
         Route::prefix('classes/assessments')->name('assessments.')->group(function () {
             Route::get('/list', [AssessmentController::class, 'list'])->name('list');
             Route::get('/{class}', [AssessmentController::class, 'index'])->name('index');
-            Route::get('/create/{class}', [AssessmentController::class, 'create'])->name('create');
-            Route::post('/create/{class}/store', [AssessmentController::class, 'store'])->name('store');
             Route::post('/{class}/quick-add', [AssessmentController::class, 'quickAddAssessment'])->name('quickAdd');
             Route::post('/{class}/update-max-score', [AssessmentController::class, 'updateMaxScore'])->name('updateMaxScore');
             Route::post('/{class}/save-grades', [AssessmentController::class, 'saveGrades'])->name('saveGrades');

@@ -3,6 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\AssignClassAdviserRequest;
+use App\Http\Requests\Admin\EnrollStudentRequest;
+use App\Http\Requests\Admin\RenameSectionRequest;
+use App\Http\Requests\Admin\StoreSectionRequest;
+use App\Http\Requests\Admin\StoreSectionScheduleRequest;
+use App\Http\Requests\Admin\UpdateClassCapacityRequest;
+use App\Http\Requests\Admin\UpdateSectionRequest;
+use App\Http\Requests\Admin\UpdateStudentRequest;
 use App\Mail\WelcomeEmail;
 use App\Models\Attendance;
 use App\Models\Classes;
@@ -22,7 +30,6 @@ use App\Services\ScheduleConflictService;
 use App\Services\StudentEnrollmentService;
 use App\Services\StudentProfileService;
 use App\Support\Roles;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -75,29 +82,9 @@ class ClassroomSectionController extends Controller
     /**
      * Store a newly created section and its class for the active year.
      */
-    public function store(Request $request)
+    public function store(StoreSectionRequest $request)
     {
-        $gradeLevelId = $this->resolveGradeLevelId($request);
-        if (! $gradeLevelId) {
-            return back()->withInput()->with('error', 'Invalid grade level selected.');
-        }
-
-        $request->merge(['grade_level_id' => $gradeLevelId]);
-
-        $validated = $request->validate([
-            'name' => [
-                'required',
-                'string',
-                'max:255',
-                Rule::unique('sections', 'name')->where(function (QueryBuilder $query) use ($gradeLevelId) {
-                    $query->where('grade_level_id', $gradeLevelId);
-                }),
-            ],
-            'grade_level_id' => 'required|integer|exists:grade_levels,id',
-            'teacher_id' => 'nullable|exists:teachers,id',
-            'capacity' => 'nullable|integer|min:1|max:60',
-            'description' => 'nullable|string',
-        ]);
+        $validated = $request->validated();
 
         $activeSchoolYear = $this->getActiveSchoolYear();
 
@@ -194,25 +181,9 @@ class ClassroomSectionController extends Controller
     /**
      * Update the specified section and its active class.
      */
-    public function update(Request $request, Section $section)
+    public function update(UpdateSectionRequest $request, Section $section)
     {
-        $gradeLevelId = $this->resolveGradeLevelId($request) ?? $section->grade_level_id;
-        $request->merge(['grade_level_id' => $gradeLevelId]);
-
-        $validated = $request->validate([
-            'name' => [
-                'required',
-                'string',
-                'max:255',
-                Rule::unique('sections', 'name')->where(function (QueryBuilder $query) use ($gradeLevelId) {
-                    $query->where('grade_level_id', $gradeLevelId);
-                })->ignore($section->id),
-            ],
-            'grade_level_id' => 'required|integer|exists:grade_levels,id',
-            'teacher_id' => 'nullable|exists:teachers,id',
-            'description' => 'nullable|string',
-            'capacity' => 'nullable|integer|min:1|max:60',
-        ]);
+        $validated = $request->validated();
 
         $section->update([
             'name' => $validated['name'],
@@ -349,7 +320,7 @@ class ClassroomSectionController extends Controller
                 'adviser' => $adviser,
                 'capacity' => $c->capacity,
                 'enrolled' => $c->enrollments->count(),
-                'rooms' => $rooms ?: 'â€”',
+                'rooms' => $rooms ?: 'Ã¢â‚¬â€',
             ];
         });
 
@@ -369,12 +340,10 @@ class ClassroomSectionController extends Controller
     /**
      * Assign an adviser to a class.
      */
-    public function assignClassAdviser(Request $request, Classes $class)
+    public function assignClassAdviser(AssignClassAdviserRequest $request, Classes $class)
     {
         try {
-            $validated = $request->validate([
-                'teacher_id' => 'required|exists:teachers,id',
-            ]);
+            $validated = $request->validated();
 
             // Load the section and grade level for restriction check and auto-schedule creation
             $class->load('section.gradeLevel');
@@ -470,12 +439,10 @@ class ClassroomSectionController extends Controller
     /**
      * Update the capacity of a class.
      */
-    public function updateCapacity(Request $request, Classes $class)
+    public function updateCapacity(UpdateClassCapacityRequest $request, Classes $class)
     {
         try {
-            $validated = $request->validate([
-                'capacity' => 'required|integer|min:1',
-            ]);
+            $validated = $request->validated();
 
             // Ensure capacity is not less than current enrollment
             $currentEnrollment = $class->enrollments()->count();
@@ -497,7 +464,7 @@ class ClassroomSectionController extends Controller
     /**
      * Store a schedule entry for a class.
      */
-    public function storeSchedule(Request $request, Classes $class)
+    public function storeSchedule(StoreSectionScheduleRequest $request, Classes $class)
     {
         // For Grade 1, 2, 3: Adding schedules is not allowed (auto-created when adviser is assigned)
         $class->load('section.gradeLevel');
@@ -507,15 +474,7 @@ class ClassroomSectionController extends Controller
             return back()->with('error', 'For Grade 1, 2, and 3, schedules are automatically managed. You cannot manually add schedules.');
         }
 
-        $validated = $request->validate([
-            'subject_id' => 'required|exists:subjects,id',
-            'teacher_id' => 'required|exists:teachers,id',
-            'day_of_week' => 'required|array|min:1',
-            'day_of_week.*' => 'in:monday,tuesday,wednesday,thursday,friday',
-            'start_time' => 'required|date_format:H:i',
-            'end_time' => 'required|date_format:H:i|after:start_time',
-            'room' => 'nullable|string|max:255',
-        ]);
+        $validated = $request->validated();
         try {
             $validated['class_id'] = $class->id;
             $activeSchoolYear = $this->getActiveSchoolYear();
@@ -590,30 +549,9 @@ class ClassroomSectionController extends Controller
     /**
      * Enroll a brand-new student directly from the admin class view (uses Classes model).
      */
-    public function enrollStudent(Request $request, Classes $class)
+    public function enrollStudent(EnrollStudentRequest $request, Classes $class)
     {
-        $validated = $request->validate([
-            'student_id' => 'nullable|string|max:50|unique:students,student_id',
-            'lrn' => 'nullable|string|max:12|unique:students,lrn',
-            'first_name' => 'required|string|max:255',
-            'last_name' => 'required|string|max:255',
-            'gender' => 'required|in:male,female',
-            'birthdate' => 'required|date',
-            'address' => 'nullable|string',
-            'status' => 'nullable|string|max:50',
-            // ML Feature fields
-            'distance_km' => 'nullable|numeric|min:0|max:100',
-            'transportation' => 'nullable|string|max:50',
-            'family_income' => 'nullable|string|in:Low,Medium,High',
-            'use_existing_guardian' => 'nullable|boolean',
-            'guardian_id' => 'nullable|exists:guardians,id',
-            // Guardian fields
-            'guardian_first_name' => 'required|string|max:255',
-            'guardian_last_name' => 'required|string|max:255',
-            'guardian_email' => 'nullable|email|max:255',
-            'guardian_phone' => 'nullable|string|max:25',
-            'guardian_relationship' => 'required|in:parent,sibling,relative,guardian',
-        ]);
+        $validated = $request->validated();
         try {
             // Optional: prevent over-capacity
             if ($class->enrollments()->count() >= $class->capacity) {
@@ -758,27 +696,12 @@ class ClassroomSectionController extends Controller
     /**
      * Update an existing student's details (and guardian) from the admin manage view.
      */
-    public function updateStudent(Request $request, Student $student)
+    public function updateStudent(UpdateStudentRequest $request, Student $student)
     {
         $guardian = $student->guardian;
         $guardianUser = $guardian?->user;
 
-        $validated = $request->validate([
-            'lrn' => 'nullable|string|max:12|unique:students,lrn,'.$student->id,
-            'first_name' => 'required|string|max:255',
-            'last_name' => 'required|string|max:255',
-            'gender' => 'required|in:male,female',
-            'birthdate' => 'required|date',
-            'address' => 'nullable|string',
-            'distance_km' => 'nullable|numeric|min:0|max:100',
-            'transportation' => 'nullable|string|max:50',
-            'family_income' => 'nullable|string|in:Low,Medium,High',
-            'guardian_first_name' => 'required|string|max:255',
-            'guardian_last_name' => 'required|string|max:255',
-            'guardian_email' => 'nullable|email|max:255'.($guardianUser ? '|unique:users,email,'.$guardianUser->id : '|unique:users,email'),
-            'guardian_phone' => 'nullable|string|max:25',
-            'guardian_relationship' => 'required|in:parent,sibling,relative,guardian',
-        ]);
+        $validated = $request->validated();
 
         try {
             DB::transaction(function () use ($validated, $student, $guardian, $guardianUser) {
@@ -814,7 +737,7 @@ class ClassroomSectionController extends Controller
                 }
 
                 // Welcome credentials are only sent when a brand new guardian
-                // account is created â€” never on routine contact updates.
+                // account is created Ã¢â‚¬â€ never on routine contact updates.
                 if ($welcomeEmailPassword !== null && $guardianUser->email) {
                     Mail::to($guardianUser->email)->queue(new WelcomeEmail($guardianUser, $welcomeEmailPassword));
                 }
@@ -884,21 +807,10 @@ class ClassroomSectionController extends Controller
     /**
      * Rename the section.
      */
-    public function renameSection(Request $request, Section $section)
+    public function renameSection(RenameSectionRequest $request, Section $section)
     {
         try {
-            $gradeLevelId = $section->grade_level_id;
-
-            $validated = $request->validate([
-                'name' => [
-                    'required',
-                    'string',
-                    'max:255',
-                    Rule::unique('sections', 'name')->where(function (QueryBuilder $query) use ($gradeLevelId) {
-                        $query->where('grade_level_id', $gradeLevelId);
-                    })->ignore($section->id),
-                ],
-            ]);
+            $validated = $request->validated();
 
             $section->update(['name' => $validated['name']]);
 
@@ -967,23 +879,5 @@ class ClassroomSectionController extends Controller
         }
 
         return $query->first();
-    }
-
-    /**
-     * Resolve the grade level id whether the request sends an id or numeric level.
-     */
-    private function resolveGradeLevelId(Request $request): ?int
-    {
-        if ($request->filled('grade_level_id')) {
-            return (int) $request->input('grade_level_id');
-        }
-
-        if ($request->filled('grade_level')) {
-            $gradeLevel = GradeLevel::where('level', $request->input('grade_level'))->first();
-
-            return $gradeLevel?->id;
-        }
-
-        return null;
     }
 }

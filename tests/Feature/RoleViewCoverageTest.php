@@ -136,7 +136,6 @@ class RoleViewCoverageTest extends TestCase
             ['teacher.enrollment.index'],
             ['teacher.assessments.list'],
             ['teacher.assessments.index', ['class' => $this->class]],
-            ['teacher.assessments.create', ['class' => $this->class]],
             ['teacher.assessments.scores.edit', ['class' => $this->class, 'assessment' => $this->assessment]],
             ['teacher.grades'],
             ['teacher.grades.show', ['class' => $this->class]],
