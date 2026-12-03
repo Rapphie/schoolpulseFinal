@@ -418,7 +418,6 @@ document.addEventListener("DOMContentLoaded", function() {
         classSelector.innerHTML = '<option value="">Loading...</option>';
 
         const url = `${classesEndpoint}?grade_level_id=${encodeURIComponent(gradeId)}`;
-        console.log('Fetching classes from:', url);
 
         fetch(url, {
                 method: 'GET',
@@ -429,14 +428,12 @@ document.addEventListener("DOMContentLoaded", function() {
                 credentials: 'same-origin'
             })
             .then(response => {
-                console.log('Response status:', response.status);
                 if (!response.ok) {
                     throw new Error(`HTTP error! status: ${response.status}`);
                 }
                 return response.json();
             })
             .then(data => {
-                console.log('Classes data received:', data);
                 const options = data.classes || [];
                 populateClassOptions(options);
                 // Always enable if we got a valid response, even if empty

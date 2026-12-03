@@ -19,7 +19,6 @@ export default defineConfig({
                 'resources/js/pages/reports/grades.js',
                 'resources/js/pages/reports/enrollees.js',
                 'resources/js/pages/least-learned/index.js',
-                'resources/js/pages/llc/index.js',
                 'resources/js/pages/oral-participation/index.js',
                 'resources/js/pages/admin/enrollment-create.js',
                 'resources/js/pages/admin/teachers-create.js',

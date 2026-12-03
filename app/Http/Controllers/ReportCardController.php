@@ -28,7 +28,6 @@ class ReportCardController extends Controller
         $import = new ReportCardImport;
         Excel::import($import, $request->file('report_card_file'));
         $extractedData = $import->getExtractedData();
-        // dd($extractedData);
         DB::beginTransaction();
         try {
             $headers = $extractedData['headers'];
@@ -123,7 +122,6 @@ class ReportCardController extends Controller
                 });
 
                 $firstName = implode(' ', $filteredParts);
-                // dd($lastName, $firstName);
                 // Find student, but continue if not found
                 $student = Student::where('last_name', $lastName)
                     ->where('first_name', 'LIKE', $firstName.'%')

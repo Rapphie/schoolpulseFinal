@@ -1146,11 +1146,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function toggleStudentConfirmation(studentId, index, btn) {
-        console.log('toggleStudentConfirmation called:', {
-            studentId,
-            index,
-            confirmedStudents: Array.from(carouselState.confirmedStudents)
-        });
 
         if (carouselState.confirmedStudents.has(studentId)) {
             carouselState.confirmedStudents.delete(studentId);
@@ -1172,9 +1167,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         updateConfirmationProgress();
-        console.log('After toggle:', {
-            confirmedStudents: Array.from(carouselState.confirmedStudents)
-        });
+
     }
 
     function findNextUnconfirmedIndex(currentIndex) {
@@ -2087,15 +2080,6 @@ document.addEventListener('DOMContentLoaded', function() {
         const submitBtn = document.getElementById('submitEnrollment');
         const studentUpdatesInput = document.getElementById('studentUpdatesInput');
 
-        // Debug logging
-        console.log('Form submission:', {
-            studentType: state.studentType,
-            studentIdInput: studentIdInput.value,
-            classIdInput: classIdInput.value,
-            formAction: enrollmentForm.action,
-            selectedStudentsData: state.selectedStudentsData,
-            selectedStudentIds: state.selectedStudentIds
-        });
 
         // Validate that required hidden inputs are set
         // For returning/enroll students, we need a student_id
@@ -2161,7 +2145,6 @@ document.addEventListener('DOMContentLoaded', function() {
             // Set the student updates hidden input
             if (Object.keys(editedData).length > 0) {
                 studentUpdatesInput.value = JSON.stringify(editedData);
-                console.log('Student updates:', editedData);
             }
         }
 

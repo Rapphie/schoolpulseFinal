@@ -35,7 +35,6 @@ class TeacherController extends Controller
             'subjects',
             'classes.section.gradeLevel',
         ])->get();
-        // dd($teachers);
 
         $sections = Section::all();
         $subjects = Subject::all();
@@ -299,7 +298,6 @@ class TeacherController extends Controller
      */
     public function destroy(Teacher $teacher)
     {
-        // dd($teacher);
         DB::transaction(function () use ($teacher) {
             // Get the associated user before deleting the teacher
             $user = $teacher->user;
