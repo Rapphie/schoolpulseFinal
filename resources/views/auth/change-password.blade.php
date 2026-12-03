@@ -9,7 +9,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{-- Icons come from the local Font Awesome bundle in components/head. --}}
     @include('components.head')
-    <link rel="stylesheet" href="{{ asset('css/auth/change-password.css') }}">
+    @vite('resources/css/pages/auth-change-password.css')
 </head>
 
 <body>

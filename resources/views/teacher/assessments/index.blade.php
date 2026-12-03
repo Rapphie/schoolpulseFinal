@@ -3,7 +3,7 @@
 @section('title', 'Grade Management - ' . $class->section->name)
 
 @section('head')
-    <link rel="stylesheet" href="{{ asset('css/assessments/index.css') }}">
+    @vite('resources/css/pages/assessments.css')
 @endsection
 
 @section('content')

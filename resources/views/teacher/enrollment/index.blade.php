@@ -3,7 +3,7 @@
 @section('title', 'Student Enrollment')
 
 @push('styles')
-    <link rel="stylesheet" href="{{ asset('css/enrollment/enrollment.css') }}">
+    @vite('resources/css/pages/enrollment.css')
 @endpush
 
 @php

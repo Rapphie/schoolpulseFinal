@@ -394,8 +394,23 @@ Still open:
       intentional: must render without the build pipeline),
       `template/report-card` (4, print template), `errors/page` (1,
       feather init). Inline JS: **~11,900 → 23 lines (99.8%)**.
-- [ ] Move the 7 hand-loaded `public/css` page styles into the Vite
-      pipeline (final Phase-5 item).
+- [x] **Page CSS migrated into Vite (round 28) — Phase 5 COMPLETE.**
+      The seven hand-written stylesheets moved from `public/css` to
+      `resources/css`:
+      - `base.css` → imported by the global `app.css` bundle (removed the
+        layout `<link>`),
+      - enrollment / assessments / absenteeism / students page styles →
+        one CSS entry each (`resources/css/pages/*.css`), loaded via
+        `@vite` in their view's `@push('styles')` (students shared by 5
+        views),
+      - auth login / change-password → their own CSS entries.
+      Verified each bundle carries its rules; empty `public/css`
+      subdirectories removed; `feather.min.js` moved from `public/css/`
+      to `public/js/` and its reference updated.
+      Remaining in `public/css` are third-party vendor assets only
+      (Font Awesome + webfonts, FullCalendar, DataTables, vendored
+      select2) — intentionally served statically, with no build-step
+      coupling for their relative webfont paths.
 - [x] **Library consolidation (round 18).** All CDN dependencies removed
       except the standalone maintenance page (intentional: it must render
       without the build pipeline). Concretely:

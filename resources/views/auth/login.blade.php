@@ -8,7 +8,7 @@
     <title>SchoolPulse login</title>
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @include('components.head')
-    <link rel="stylesheet" href="{{ asset('css/auth/login.css') }}">
+    @vite('resources/css/pages/auth-login.css')
 </head>
 
 <body>

@@ -3,7 +3,7 @@
 @section('title', 'Enroll New Student')
 
 @push('styles')
-    <link rel="stylesheet" href="{{ asset('css/students/students.css') }}">
+    @vite('resources/css/pages/students.css')
 @endpush
 
 @section('content')

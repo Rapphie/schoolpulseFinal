@@ -2,7 +2,7 @@
 
 @section('title', 'Absenteeism Analytics')
 @section('head')
-    <link rel="stylesheet" href="{{ asset('css/absenteeism/absenteeism.css') }}">
+    @vite('resources/css/pages/absenteeism.css')
 @endsection
 @section('content')
     @php

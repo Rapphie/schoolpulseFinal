@@ -9,7 +9,6 @@
     <title>@yield('title', 'SchoolPulse')</title>
     @yield('head')
     @include('components.head')
-    <link rel="stylesheet" href="{{ asset('css/base.css') }}">
     @livewireStyles
 
     @stack('styles')
@@ -79,7 +78,7 @@
     <script src="{{ asset('js/jquery-3.7.1.min.js') }}"></script>
     <script src="{{ asset('js/dataTables.min.js') }}"></script>
     <script src="{{ asset('js/dataTables.bootstrap5.min.js') }}"></script>
-    <script src="{{ asset('css/feather.min.js') }}"></script>
+    <script src="{{ asset('js/feather.min.js') }}"></script>
 
     @livewireScripts
 
