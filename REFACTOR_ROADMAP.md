@@ -190,6 +190,15 @@ Real bugs found by the new suite:
       The existing 10-test `AbsenteeismAnalyticsScopeTest` suite passes
       unchanged.
 
+- [x] **Report analytics split (round 38).**
+      `ReportAnalyticsService` (1,164 lines, 10 public methods) was split by
+      report family:
+      `EnrollmentReportService` (437), `AttendanceReportService` (254),
+      `GradesReportService` (314) and `CumulativeReportService` (77, which
+      composes the other three). `ReportAnalyticsService` is now a 58-line
+      facade preserving the exact API `AdminReportController` already
+      used (15 call sites, untouched). Round-trip verified by the full suite.
+
 ## Verification commands
 
 ```bash
