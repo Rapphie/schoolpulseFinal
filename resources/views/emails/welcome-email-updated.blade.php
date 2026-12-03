@@ -11,13 +11,12 @@
 <body>
     <h4>Welcome, this is SchoolPulse. {{ $user->first_name }}!</h4>
     <p>Your account email has been updated successfully.</p>
-    <p>You can now log in to the system using your new credentials:</p>
+    <p>You can now log in to the system using your new email address and your existing password:</p>
     <ul>
         <li><strong>Email:</strong> {{ $user->email }}</li>
-        <li><strong>Password:</strong> {{ $password }}</li>
         <li><strong>login as:</strong> {{ $user->role->name }}</li>
     </ul>
-    <p>For security reasons, we strongly recommend that you change your password after your first login.</p>
+    <p>If you do not remember your password, use the &quot;Forgot password&quot; link on the login page to request a temporary one.</p>
     <a href="https://schoolpulse.online">Login here</a>
     <p>Thank you!</p>
 </body>

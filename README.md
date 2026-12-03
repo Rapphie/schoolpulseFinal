@@ -35,7 +35,7 @@ php artisan serve
 
 ### Local development accounts
 
-Created by `DatabaseSeeder` (development only — never run it in production):
+Created by `DatabaseSeeder` (development only - never run it in production):
 
 | Role     | Email                     | Password    |
 |----------|---------------------------|-------------|
@@ -43,6 +43,20 @@ Created by `DatabaseSeeder` (development only — never run it in production):
 | Teacher  | `tempinnovision@gmail.com`| `123`       |
 | Guardian | `panetmo@gmail.com`       | `12345678`  |
 
+### Password & credential handling
+
+- Passwords are only ever stored as bcrypt hashes; no plaintext password is
+  written to the database.
+- Accounts created through the app (teachers, guardians) get a **unique
+  random temporary password**, e-mailed once via the welcome mail. Their
+  password column holds an unusable random value until they set a real
+  password at the forced **change-password** screen on first login.
+- Forgot-password and admin password resets issue a hashed temporary
+  password with a 30-minute expiry; the plaintext only exists in the sent
+  e-mail.
+- Credential-bearing mailables (`WelcomeEmail`, `TemporaryPasswordMail`) are
+  deliberately **not queued** - they are sent synchronously so plaintext
+  never lands in a queue/jobs payload.
 ## Testing
 
 The suite runs against a **dedicated test database** and never touches the

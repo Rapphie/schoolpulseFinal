@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\Access\Authorizable;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
@@ -129,5 +131,58 @@ class User extends Authenticatable
         $roles = explode('|', $role);
 
         return in_array($this->role?->name, $roles);
+    }
+
+    /**
+     * Issue a temporary password.
+     *
+     * The plaintext is only known to the caller so it can be emailed; the
+     * database stores its hash. While set, `auth.password.force-change`
+     * redirects the user to the change-password screen after login.
+     */
+    public function issueTemporaryPassword(string $plainPassword, Carbon $expiresAt): void
+    {
+        $this->forceFill([
+            'temporary_password' => Hash::make($plainPassword),
+            'temporary_password_expires_at' => $expiresAt,
+        ])->save();
+    }
+
+    /**
+     * Whether the given plaintext matches a non-expired temporary password.
+     */
+    public function hasValidTemporaryPassword(?string $plainPassword): bool
+    {
+        if (! $this->temporary_password || ! $this->temporary_password_expires_at) {
+            return false;
+        }
+
+        if (now()->greaterThan($this->temporary_password_expires_at)) {
+            return false;
+        }
+
+        return is_string($plainPassword)
+            && $plainPassword !== ''
+            && Hash::check($plainPassword, (string) $this->temporary_password);
+    }
+
+    public function clearTemporaryPassword(): void
+    {
+        $this->forceFill([
+            'temporary_password' => null,
+            'temporary_password_expires_at' => null,
+        ])->save();
+    }
+
+    /**
+     * Replace the password and drop any temporary-password state.
+     */
+    public function updatePassword(string $newPlainPassword): void
+    {
+        $this->forceFill([
+            'password' => Hash::make($newPlainPassword),
+            'temporary_password' => null,
+            'temporary_password_expires_at' => null,
+        ])->save();
     }
 }

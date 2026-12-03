@@ -6,10 +6,12 @@ use App\Mail\WelcomeEmail;
 use App\Models\Guardian;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\GeneratedPassword;
 use App\Support\Roles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
@@ -55,13 +57,6 @@ final class EnrollmentOutcome
 class StudentEnrollmentService
 {
     /**
-     * Password assigned to newly created guardian accounts. It is emailed
-     * to the guardian via the welcome mail and expected to be changed on
-     * first login. (Historically '12345678' across every flow.)
-     */
-    public const GUARDIAN_INITIAL_PASSWORD = '12345678';
-
-    /**
      * Create (or reuse) the guardian, create the student, run the
      * caller-supplied enrollment step, then queue the welcome mail.
      *
@@ -86,13 +81,14 @@ class StudentEnrollmentService
         $this->assertGuardianSelectionIsValid($useExistingGuardian, $validated, $guardianEmail);
 
         $outcome = null;
+        $initialCredentials = null;
 
-        DB::transaction(function () use ($validated, $useExistingGuardian, &$outcome, $enroll) {
+        DB::transaction(function () use ($validated, $useExistingGuardian, &$outcome, &$initialCredentials, $enroll) {
             if ($useExistingGuardian) {
                 [$guardianUser, $guardian, $connectedStudentName] = $this->attachExistingGuardian($validated);
                 $guardianUserWasCreated = false;
             } else {
-                [$guardianUser, $guardian] = $this->createGuardianAccount($validated);
+                [$guardianUser, $guardian, $initialCredentials] = $this->createGuardianAccount($validated);
                 $connectedStudentName = null;
                 $guardianUserWasCreated = true;
             }
@@ -122,11 +118,15 @@ class StudentEnrollmentService
             );
         });
 
-        // Queue the welcome mail only after the transaction committed, so
-        // a rolled-back enrollment never sends credentials.
-        if ($outcome->guardianUserWasCreated && ! empty($outcome->guardianUser->email)) {
+        // Send the welcome mail only after the transaction committed, so a
+        // rolled-back enrollment never sends credentials. It is sent
+        // synchronously: queuing would persist the plaintext password in the
+        // jobs table.
+        if ($outcome->guardianUserWasCreated
+            && $initialCredentials instanceof GeneratedPassword
+            && ! empty($outcome->guardianUser->email)) {
             Mail::to($outcome->guardianUser->email)
-                ->queue(new WelcomeEmail($outcome->guardianUser, self::GUARDIAN_INITIAL_PASSWORD));
+                ->send(new WelcomeEmail($outcome->guardianUser, $initialCredentials->plain));
         }
 
         return $outcome;
@@ -188,16 +188,28 @@ class StudentEnrollmentService
     }
 
     /**
-     * @return array{0: User, 1: Guardian}
+     * Create the guardian user with a unique temporary password.
+     *
+     * The password column gets an unusable random value; login happens
+     * through the hashed temporary password fallback and the user is forced
+     * to set a real password on first login.
+     *
+     * @return array{0: User, 1: Guardian, 2: GeneratedPassword}
      */
     private function createGuardianAccount(array $validated): array
     {
+        $credentials = GeneratedPassword::make();
+
         $guardianUser = User::createWithRole([
             'first_name' => $validated['guardian_first_name'],
             'last_name' => $validated['guardian_last_name'],
             'email' => $validated['guardian_email'] ?? null,
-            'password' => Hash::make(self::GUARDIAN_INITIAL_PASSWORD),
+            // Never distributed: the account logs in with the temporary
+            // password until the forced change.
+            'password' => Hash::make(Str::random(32)),
         ], Roles::GUARDIAN);
+
+        $guardianUser->issueTemporaryPassword($credentials->plain, now()->addDays(7));
 
         $guardian = Guardian::create([
             'user_id' => $guardianUser->id,
@@ -205,6 +217,6 @@ class StudentEnrollmentService
             'relationship' => $validated['guardian_relationship'],
         ]);
 
-        return [$guardianUser, $guardian];
+        return [$guardianUser, $guardian, $credentials];
     }
 }

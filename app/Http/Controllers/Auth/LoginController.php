@@ -30,15 +30,15 @@ class LoginController extends Controller
             return redirect()->intended('/');
         }
 
-        // Check for temporary password
-        $user = User::firstWhere('email', $request->input('email'));
-        if ($user?->temporary_password && $user->temporary_password_expires_at && now()->lessThanOrEqualTo($user->temporary_password_expires_at)) {
-            if ($request['password'] === $user->temporary_password && $user->role_id == $request['role']) {
-                Auth::login($user, $remember);
-                $request->session()->regenerate();
+        // Check for a temporary password (hashed at rest; plaintext only in
+        // the recovery e-mail).
+        $user = User::firstWhere('email', trim((string) $request->input('email')));
+        if ($user && (int) $user->role_id === (int) $request->input('role')
+            && $user->hasValidTemporaryPassword($request->input('password'))) {
+            Auth::login($user, $remember);
+            $request->session()->regenerate();
 
-                return redirect()->route('password.change');
-            }
+            return redirect()->route('password.change');
         }
 
         return back()->withErrors([

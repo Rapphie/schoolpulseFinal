@@ -8,15 +8,12 @@ use Illuminate\Support\Facades\Hash;
 class ClearTemporaryPasswordOnLogin
 {
     /**
-     * Create the event listener.
-     */
-    public function __construct()
-    {
-        //
-    }
-
-    /**
-     * Handle the event.
+     * Clear a stale temporary-password marker when the user logs in with
+     * their real (non-temporary) password — e.g. a temp reset was issued but
+     * the user still remembers their own password.
+     *
+     * Temporary-password logins must keep the marker so the force-change
+     * middleware runs.
      */
     public function handle(Login $event): void
     {
@@ -25,10 +22,10 @@ class ClearTemporaryPasswordOnLogin
 
         if (
             $user->temporary_password &&
-            Hash::check($password, $user->password)
+            is_string($password) &&
+            Hash::check($password, (string) $user->password)
         ) {
-            $user->temporary_password = null;
-            $user->save();
+            $user->clearTemporaryPassword();
         }
     }
 }

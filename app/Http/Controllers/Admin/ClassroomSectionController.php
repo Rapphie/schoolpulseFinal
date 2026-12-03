@@ -29,6 +29,7 @@ use App\Services\AdvisoryAssignmentService;
 use App\Services\ScheduleConflictService;
 use App\Services\StudentEnrollmentService;
 use App\Services\StudentProfileService;
+use App\Support\GeneratedPassword;
 use App\Support\Roles;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -39,6 +40,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -320,7 +322,7 @@ class ClassroomSectionController extends Controller
                 'adviser' => $adviser,
                 'capacity' => $c->capacity,
                 'enrolled' => $c->enrollments->count(),
-                'rooms' => $rooms ?: 'Ã¢â‚¬â€',
+                'rooms' => $rooms ?: 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â',
             ];
         });
 
@@ -703,10 +705,11 @@ class ClassroomSectionController extends Controller
 
         $validated = $request->validated();
 
-        try {
-            DB::transaction(function () use ($validated, $student, $guardian, $guardianUser) {
-                $welcomeEmailPassword = null;
+        $welcomeEmailPassword = null;
+        $welcomeEmailUser = null;
 
+        try {
+            DB::transaction(function () use ($validated, $student, $guardian, $guardianUser, &$welcomeEmailPassword, &$welcomeEmailUser) {
                 if ($guardianUser) {
                     $guardianUser->update([
                         'first_name' => $validated['guardian_first_name'],
@@ -714,13 +717,21 @@ class ClassroomSectionController extends Controller
                         'email' => array_key_exists('guardian_email', $validated) ? $validated['guardian_email'] : $guardianUser->email,
                     ]);
                 } else {
+                    $credentials = GeneratedPassword::make();
+
                     $guardianUser = User::createWithRole([
                         'first_name' => $validated['guardian_first_name'],
                         'last_name' => $validated['guardian_last_name'],
                         'email' => $validated['guardian_email'] ?? null,
-                        'password' => Hash::make(StudentEnrollmentService::GUARDIAN_INITIAL_PASSWORD),
+                        // Never distributed: login uses the temporary password
+                        // until the forced change.
+                        'password' => Hash::make(Str::random(32)),
                     ], Roles::GUARDIAN);
-                    $welcomeEmailPassword = StudentEnrollmentService::GUARDIAN_INITIAL_PASSWORD;
+
+                    $guardianUser->issueTemporaryPassword($credentials->plain, now()->addDays(7));
+
+                    $welcomeEmailPassword = $credentials->plain;
+                    $welcomeEmailUser = $guardianUser;
                 }
 
                 if ($guardian) {
@@ -736,12 +747,6 @@ class ClassroomSectionController extends Controller
                     ]);
                 }
 
-                // Welcome credentials are only sent when a brand new guardian
-                // account is created Ã¢â‚¬â€ never on routine contact updates.
-                if ($welcomeEmailPassword !== null && $guardianUser->email) {
-                    Mail::to($guardianUser->email)->queue(new WelcomeEmail($guardianUser, $welcomeEmailPassword));
-                }
-
                 $student->update([
                     'lrn' => $validated['lrn'] ?? $student->lrn,
                     'first_name' => $validated['first_name'],
@@ -755,6 +760,14 @@ class ClassroomSectionController extends Controller
                     'guardian_id' => $guardian->id,
                 ]);
             });
+
+            // Welcome credentials are only sent when a brand new guardian
+            // account is created â€” never on routine contact updates. Sent
+            // synchronously after commit so the plaintext never reaches a
+            // queue payload.
+            if ($welcomeEmailPassword !== null && $welcomeEmailUser?->email) {
+                Mail::to($welcomeEmailUser->email)->send(new WelcomeEmail($welcomeEmailUser, $welcomeEmailPassword));
+            }
         } catch (\Throwable $throwable) {
             return back()->withInput()->with('edit_student_id', $student->id)->with('error', 'Failed to update student: '.$throwable->getMessage());
         }

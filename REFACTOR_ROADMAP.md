@@ -160,8 +160,19 @@ Real bugs found by the new suite:
 - [x] Round 35 hygiene + dependency audit: removed debug leftovers, 9 orphaned
       files and 3 unused dependencies (nwidart/laravel-modules,
       spatie/laravel-permission, @playwright/test).
-- [ ] Guardian password policy (deliberate user-visible change): per-account
-      generated credentials and no plaintext passwords on queued mailables.
+- [x] **Guardian/teacher credential hardening (round 36).** Temporary
+      passwords are now stored **hashed** (`users.temporary_password` holds a
+      bcrypt hash; `User::issueTemporaryPassword()/hasValidTemporaryPassword()
+      /updatePassword()` centralise the flow) instead of plaintext. Accounts
+      created through the app get a unique random temporary password
+      (`App\Support\GeneratedPassword`) with a forced change on first login;
+      the shared `12345678` guardian constant is gone. Credential-bearing
+      mailables no longer implement `ShouldQueue` and are sent with `send()`
+      after commit, so plaintext never reaches the jobs table. The
+      changed-email notification no longer pretends to contain a password
+      (it previously passed a literal `123`). Covered by
+      `TemporaryPasswordSecurityTest` (hash-at-rest, sync mail, temp login +
+      forced change, expiry, guardian uniqueness).
 
 ## Verification commands
 

@@ -11,9 +11,7 @@ class ChangePasswordRequest extends FormRequest
     /**
      * Users flagged with a temporary password may only re-enter that
      * temporary value here; everyone else must prove their current password.
-     *
-     * NOTE: temporary passwords are stored in plaintext (existing schema).
-     * Hashing them is tracked as a separate security follow-up.
+     * Temporary passwords are stored hashed, so both branches compare hashes.
      */
     public function authorize(): bool
     {
@@ -35,8 +33,8 @@ class ChangePasswordRequest extends FormRequest
                     }
 
                     if ($user->temporary_password) {
-                        if (! hash_equals((string) $user->temporary_password, (string) $value)) {
-                            $fail('The provided temporary password does not match.');
+                        if (! $user->hasValidTemporaryPassword((string) $value)) {
+                            $fail('The provided temporary password is invalid or has expired.');
                         }
 
                         return;

@@ -15,11 +15,13 @@ use App\Models\Section;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Support\GeneratedPassword;
 use App\Support\Roles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class TeacherController extends Controller
 {
@@ -104,18 +106,22 @@ class TeacherController extends Controller
 
         unset($validated['section_ids']);
 
+        $credentials = GeneratedPassword::make();
+
         DB::beginTransaction();
         try {
-            $password = strtolower($validated['first_name']).strtolower(substr($validated['last_name'], 0, 1)).date('Y');
-
-            // Create user first (role is assigned explicitly, not mass-assignable)
+            // Create user first (role is assigned explicitly, not mass-assignable).
+            // The password column holds an unusable random value; the teacher
+            // logs in with the hashed temporary password, then must change it.
             $user = User::createWithRole([
                 'first_name' => $validated['first_name'],
                 'last_name' => $validated['last_name'],
                 'email' => $validated['email'],
-                'password' => Hash::make($password),
+                'password' => Hash::make(Str::random(32)),
                 'profile_picture' => $request->hasFile('profile_picture') ? $request->file('profile_picture')->store('teachers/profile-pictures', 'public') : null,
             ], Roles::TEACHER);
+
+            $user->issueTemporaryPassword($credentials->plain, now()->addDays(7));
 
             // Create teacher record associated with the user
             $teacher = $user->teacher()->create([
@@ -190,8 +196,11 @@ class TeacherController extends Controller
                     ->with('error', 'Advisory assignment failed: '.$conflicts->implode(' '));
             }
 
-            Mail::to($user->email)->queue(new WelcomeEmail($user, $password));
             DB::commit();
+
+            // Sent synchronously: queuing would persist the plaintext
+            // password in the jobs table.
+            Mail::to($user->email)->send(new WelcomeEmail($user, $credentials->plain));
 
             return redirect()->route('admin.teachers.index')
                 ->with('success', 'Teacher created successfully.');
@@ -279,7 +288,7 @@ class TeacherController extends Controller
             DB::commit();
             if ($oldTeacherEmail !== $userData['email']) {
 
-                Mail::to($teacher->email)->queue(new WelcomeEmailForUpdatedEmail($teacher, 123));
+                Mail::to($teacher->email)->queue(new WelcomeEmailForUpdatedEmail($teacher));
             }
 
             return redirect()->route('admin.teachers.index')

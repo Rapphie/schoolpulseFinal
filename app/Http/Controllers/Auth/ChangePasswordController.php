@@ -4,8 +4,6 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ChangePasswordRequest;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 
 class ChangePasswordController extends Controller
@@ -29,11 +27,7 @@ class ChangePasswordController extends Controller
     {
         $validated = $request->validated();
 
-        Auth::user()->forceFill([
-            'password' => Hash::make($validated['password']),
-            'temporary_password' => null,
-            'temporary_password_expires_at' => null,
-        ])->save();
+        $request->user()->updatePassword($validated['password']);
         session()->forget('error');
 
         return redirect('/')->with('success', 'Your password has been changed successfully.');

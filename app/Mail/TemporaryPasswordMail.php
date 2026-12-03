@@ -2,36 +2,30 @@
 
 namespace App\Mail;
 
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
+use App\Models\User;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Carbon;
 
-class TemporaryPasswordMail extends Mailable implements ShouldQueue
+/**
+ * Temporary-password recovery mail.
+ *
+ * It deliberately does NOT implement ShouldQueue: a queued mail would
+ * serialize the plaintext password into the jobs table. Callers must
+ * `send()` it.
+ */
+class TemporaryPasswordMail extends Mailable
 {
-    use Queueable, SerializesModels;
+    use SerializesModels;
 
-    /**
-     * Create a new message instance.
-     */
-    public $user;
+    public function __construct(
+        public User $user,
+        public string $temporaryPassword,
+        public Carbon $expiresAt,
+    ) {}
 
-    public $temporaryPassword;
-
-    public $expiresAt;
-
-    public function __construct($user, $temporaryPassword, $expiresAt)
-    {
-        $this->user = $user;
-        $this->temporaryPassword = $temporaryPassword;
-        $this->expiresAt = $expiresAt;
-    }
-
-    /**
-     * Get the message envelope.
-     */
     public function envelope(): Envelope
     {
         return new Envelope(
@@ -39,19 +33,12 @@ class TemporaryPasswordMail extends Mailable implements ShouldQueue
         );
     }
 
-    /**
-     * Get the message content definition.
-     */
     public function content(): Content
     {
-        return new Content(
-            view: 'emails.temporary-password',
-        );
+        return new Content(view: 'emails.temporary-password');
     }
 
     /**
-     * Get the attachments for the message.
-     *
      * @return array<int, \Illuminate\Mail\Mailables\Attachment>
      */
     public function attachments(): array
