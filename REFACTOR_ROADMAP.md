@@ -208,6 +208,8 @@ Real bugs found by the new suite:
       through the include scope; no controller change). `BladeCompilationTest`
       and the full suite verify the result.
 
+- [x] **Enrollment view decomposed (round 40).** `teacher/enrollment/index.blade.php` (1,265 lines) split into `quick-stats` (119), `wizard-stepper-step1` (146), `enrollment-step2-profile` (295), `enrollment-step3-class` (99) and `wizard` (489, holding the card wrapper, step 4 and the surrounding conditional). Main view is 125 lines. Each partial was validated by compiling it standalone (`Blade::compileString` + PHP parse) before being written, because a Blade conditional cannot span includes; the first attempt split step 4 mid-conditional and the suite caught the 500.
+
 ## Verification commands
 
 ```bash
