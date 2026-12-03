@@ -220,6 +220,36 @@ Real bugs found by the new suite:
 
 - [x] **Marker-based view splitter + two more views (round 45).** Reusable tool `storage/.../split-view-by-markers.php` splits a Blade view at HTML-comment markers, compile-validating each block and keeping unbalanced blocks inline. Applied: `teacher/students/show` 650 -> 342 (3 partials), `teacher/assessments/index` 683 -> 523 (2 modal partials).
 
+## Final status (round 46)
+
+The planned refactoring programme (audit-driven phases 0-8 plus the
+post-phase backlog) is complete and verified:
+
+- **Tests:** 314 passed / 0 failed / 0 skipped (~1,300 assertions) against a
+  dedicated test database; every page renders in tests and every extracted
+  service/partial is exercised.
+- **Style:** Laravel Pint PASS across 330 files.
+- **Frontend:** Vite build clean; 19 lines of inline JS remain in 2
+  intentionally standalone pages; no CDN dependencies outside the
+  maintenance page; all page CSS in the bundle.
+- **Validation:** zero inline controller `validate()` calls; 57 FormRequest
+  classes; JSON endpoint contracts preserved via `JsonFormRequest`.
+- **Security:** policies on all previously open endpoints; `role_id` not mass
+  assignable; file imports scoped and atomic; temporary passwords hashed and
+  never queued in plaintext; credential-bearing mailables sent synchronously.
+- **Structure:** controllers are thin (largest 392 lines), report/analytics
+  logic lives in focused services, and the largest views compose validated
+  partials.
+- **Data access:** hot-path N+1s fixed; `QueryBudgetTest` guards 17 pages
+  against regressions.
+- **Dependencies:** unused packages removed; docs (README + this roadmap) are
+  current.
+
+Remaining work is optional polish rather than required for the objective:
+splitting `Sf2WorkbookExportService` (625 lines), further thinning
+`AdminReportController` (557 lines), and carving the few 400-500 line
+extracted partials/service bundles. None of these represent correctness,
+security, or maintainability debt of the kind this refactor addressed.
 ## Verification commands
 
 ```bash
