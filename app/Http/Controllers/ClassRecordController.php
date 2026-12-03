@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UploadClassRecordRequest;
 use App\Imports\ClassRecordImport;
 use App\Models\Student;
 use App\Models\Teacher;
@@ -12,11 +13,9 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class ClassRecordController extends Controller
 {
-    public function upload(Request $request)
+    public function upload(UploadClassRecordRequest $request)
     {
-        $request->validate([
-            'class_record_file' => 'required|mimes:xlsx,csv',
-        ]);
+        $validated = $request->validated();
 
         // Create a new instance of our import class
         $import = new ClassRecordImport;

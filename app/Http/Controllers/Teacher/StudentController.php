@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Teacher;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Teacher\StoreStudentProfileRequest;
+use App\Http\Requests\Teacher\UpdateStudentProfileRequest;
 use App\Models\Classes;
 use App\Models\GradeLevel;
 use App\Models\Guardian;
@@ -206,30 +208,9 @@ class StudentController extends Controller
     /**
      * Store a newly created student profile.
      */
-    public function store(Request $request)
+    public function store(StoreStudentProfileRequest $request)
     {
-        $validated = $request->validate([
-            // Student fields
-            'lrn' => 'nullable|string|max:12|unique:students,lrn',
-            'first_name' => 'required|string|max:255',
-            'last_name' => 'required|string|max:255',
-            'gender' => 'required|in:male,female',
-            'birthdate' => 'required|date',
-            'address' => 'nullable|string',
-            'distance_km' => 'nullable|numeric|min:0|max:100',
-            'transportation' => 'nullable|string|max:50',
-            'family_income' => 'nullable|string|in:Low,Medium,High',
-
-            // Guardian fields
-            'guardian_first_name' => 'required|string|max:255',
-            'guardian_last_name' => 'required|string|max:255',
-            'guardian_email' => 'nullable|email|max:255|unique:users,email',
-            'guardian_phone' => 'nullable|string|max:20',
-            'guardian_relationship' => 'required|in:parent,sibling,relative,guardian',
-
-            // Initial grade level (for creating StudentProfile)
-            'grade_level_id' => 'required|exists:grade_levels,id',
-        ]);
+        $validated = $request->validated();
 
         $currentSchoolYear = SchoolYear::where('is_active', true)->first();
 
@@ -424,28 +405,11 @@ class StudentController extends Controller
     /**
      * Update the specified student in storage.
      */
-    public function update(Request $request, Student $student)
+    public function update(UpdateStudentProfileRequest $request, Student $student)
     {
         abort_unless($request->user()->can('access', $student), 403, 'This student is not enrolled in any of your classes.');
 
-        $validated = $request->validate([
-            'lrn' => 'nullable|string|max:12|unique:students,lrn,'.$student->id,
-            'first_name' => 'required|string|max:255',
-            'last_name' => 'required|string|max:255',
-            'gender' => 'required|in:male,female',
-            'birthdate' => 'required|date',
-            'address' => 'nullable|string',
-            'distance_km' => 'nullable|numeric|min:0|max:100',
-            'transportation' => 'nullable|string|max:50',
-            'family_income' => 'nullable|string|in:Low,Medium,High',
-
-            // Guardian fields
-            'guardian_first_name' => 'nullable|string|max:255',
-            'guardian_last_name' => 'nullable|string|max:255',
-            'guardian_email' => 'nullable|email|max:255|unique:users,email,'.($student->guardian?->user_id ?? 'NULL'),
-            'guardian_phone' => 'nullable|string|max:20',
-            'guardian_relationship' => 'nullable|in:parent,sibling,relative,guardian',
-        ]);
+        $validated = $request->validated();
 
         try {
             DB::transaction(function () use ($validated, $student) {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UploadReportCardRequest;
 use App\Imports\ReportCardImport;
 use App\Models\Grade;
 use App\Models\GradeLevel;
@@ -9,7 +10,6 @@ use App\Models\Section;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -20,11 +20,9 @@ class ReportCardController extends Controller
         return view('report-cards');
     }
 
-    public function upload(Request $request)
+    public function upload(UploadReportCardRequest $request)
     {
-        $request->validate([
-            'report_card_file' => 'required|mimes:xlsx,xls,csv',
-        ]);
+        $validated = $request->validated();
 
         $import = new ReportCardImport;
         Excel::import($import, $request->file('report_card_file'));

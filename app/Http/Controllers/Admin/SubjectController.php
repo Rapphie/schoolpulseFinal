@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreSubjectRequest;
+use App\Http\Requests\Admin\UpdateSubjectRequest;
 use App\Models\GradeLevel;
 use App\Models\GradeLevelSubject;
 use App\Models\Subject;
@@ -38,13 +40,9 @@ class SubjectController extends Controller
         return redirect()->route('admin.subjects.index');
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(StoreSubjectRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:subjects,name',
-            'code' => 'required|string|max:100|unique:subjects,code',
-            'description' => 'nullable|string',
-        ]);
+        $validated = $request->validated();
 
         try {
             Subject::query()->create([
@@ -76,13 +74,9 @@ class SubjectController extends Controller
         return view('admin.subjects.edit', compact('subject'));
     }
 
-    public function update(Request $request, Subject $subject): RedirectResponse
+    public function update(UpdateSubjectRequest $request, Subject $subject): RedirectResponse
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:subjects,name,'.$subject->id,
-            'code' => 'required|string|max:50|unique:subjects,code,'.$subject->id,
-            'description' => 'nullable|string',
-        ]);
+        $validated = $request->validated();
 
         $subject->update($validated);
 

@@ -188,19 +188,18 @@ Still open:
       `StudentProfile`, `StudentIntervention` expose `STATUS_*` constants +
       `STATUSES`; validation rules/defaults/scopes reference them;
       `StatusConstantsTest` diffs the lists against the live DB enums.
-- [ ] Convert remaining inline validation to FormRequests. **Progress:
-      64 -> 24 `validate()` calls left (round 31; 33 FormRequest classes).**
-      Extracted so far: Teacher store/update, GradeLevel store/update,
-      ClassroomSection (8 endpoints), assessment scores/quick-add/
-      max-score/weights, Enrollment search/store/store-past-student,
-      admin Schedule store/update (including the lower-grade conditional
-      teacher rule), and the five oral-participation endpoints (via
-      `JsonFormRequest`, which preserves the `{success, message, errors}`
-      AJAX contract).
-      Remaining clusters (all inside try/catch with custom JSON/flash
-      handling): TeacherAttendance (3), TeacherClass (3),
-      AdminDashboard (3), Student (2), Analytics (2), Subject (2),
-      Profile (2), SchoolYearQuarter (2), and six single-call sites.
+- [x] **Inline validation converted to FormRequests — COMPLETE (round 32).**
+      All 64 `$request->validate()` calls in controllers are gone
+      (57 FormRequest classes under `app/Http/Requests/{Admin,Teacher,Auth}`),
+      with zero remaining controller-level inline validation; the only
+      `validate()` left is Livewire's idiomatic `$this->validate()`.
+      Contract-sensitive AJAX endpoints use two bases:
+      `Teacher\JsonFormRequest` (preserves `{success, message, errors}` 422
+      payloads) and plain FormRequests for redirect flows.
+      Notable extractions: auth login/forgot/change-password, profile
+      update/password, school-year CRUD + activation, quarter CRUD, subject
+      CRUD, student profiles (teacher + admin), analytics flag/mend,
+      attendance take/save/update, teacher schedules, file uploads.
 - [x] **Dead assessment-create path removed (round 30).** The routed
       `teacher.assessments.create` form validated a legacy type vocabulary
       (`quiz`, `exam`, ...) that the `assessments.type` enum rejects, so any

@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Teacher;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Teacher\GetAttendanceStudentsRequest;
+use App\Http\Requests\Teacher\SaveAttendanceRequest;
+use App\Http\Requests\Teacher\UpdateAttendanceStatusRequest;
 use App\Mail\AbsentAlertMail;
 use App\Models\Attendance;
 use App\Models\Classes;
@@ -23,7 +26,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Validation\Rule;
 use Throwable;
 
 class TeacherAttendanceController extends Controller
@@ -157,14 +159,10 @@ class TeacherAttendanceController extends Controller
     /**
      * Get students for a section.
      */
-    public function getStudents(Request $request)
+    public function getStudents(GetAttendanceStudentsRequest $request)
     {
         try {
-            $request->validate([
-                'section_id' => 'required|integer',
-                'subject_id' => 'required',
-                'date' => 'required|date',
-            ]);
+            $validated = $request->validated();
 
             $activeSchoolYear = SchoolYear::active()->first();
             if (! $activeSchoolYear) {
@@ -300,17 +298,10 @@ class TeacherAttendanceController extends Controller
     /**
      * Save attendance for multiple students.
      */
-    public function saveAttendance(Request $request)
+    public function saveAttendance(SaveAttendanceRequest $request)
     {
         try {
-            $validated = $request->validate([
-                'section_id' => 'required|integer',
-                'subject_id' => 'required',
-                'date' => 'required|date',
-                'quarter' => 'required|string',
-                'status' => 'required|array',
-                'remarks' => 'nullable|array',
-            ]);
+            $validated = $request->validated();
 
             $userId = Auth::id();
             $teacher = Teacher::where('user_id', $userId)->firstOrFail();
@@ -450,11 +441,9 @@ class TeacherAttendanceController extends Controller
     /**
      * Update a single attendance record.
      */
-    public function updateAttendance(Request $request, $id)
+    public function updateAttendance(UpdateAttendanceStatusRequest $request, $id)
     {
-        $request->validate([
-            'status' => ['required', Rule::in(Attendance::STATUSES)],
-        ]);
+        $validated = $request->validated();
 
         $attendance = Attendance::findOrFail($id);
         abort_unless($request->user()->can('manage', $attendance), 403, 'You can only modify attendance records you created.');

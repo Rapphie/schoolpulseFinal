@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Teacher;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Teacher\FlagStudentRequest;
+use App\Http\Requests\Teacher\MendInterventionRequest;
 use App\Models\Classes;
 use App\Models\Enrollment;
 use App\Models\Grade;
@@ -312,14 +314,9 @@ class AnalyticsController extends Controller
         return response()->json(['classes' => $classOptions]);
     }
 
-    public function flagStudent(Request $request): \Illuminate\Http\JsonResponse
+    public function flagStudent(FlagStudentRequest $request): \Illuminate\Http\JsonResponse
     {
-        $request->validate([
-            'student_id' => ['required', 'integer', 'exists:students,id'],
-            'risk_label' => ['required', 'string'],
-            'forecast_pct' => ['required', 'numeric'],
-            'remarks' => ['nullable', 'string', 'max:1000'],
-        ]);
+        $validated = $request->validated();
 
         $teacher = Teacher::where('user_id', Auth::id())->first();
         if (! $teacher) {
@@ -350,16 +347,14 @@ class AnalyticsController extends Controller
         return response()->json(['success' => true, 'message' => 'Student flagged for intervention.']);
     }
 
-    public function mendIntervention(Request $request, StudentIntervention $intervention): \Illuminate\Http\JsonResponse
+    public function mendIntervention(MendInterventionRequest $request, StudentIntervention $intervention): \Illuminate\Http\JsonResponse
     {
         $teacher = Teacher::where('user_id', Auth::id())->first();
         if (! $teacher || (int) $intervention->teacher_id !== (int) $teacher->id) {
             return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
         }
 
-        $request->validate([
-            'remarks' => ['nullable', 'string', 'max:1000'],
-        ]);
+        $validated = $request->validated();
 
         $intervention->markAsMended($request->remarks ?: null);
 

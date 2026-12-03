@@ -3,13 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreSchoolYearQuarterRequest;
+use App\Http\Requests\Admin\UpdateSchoolYearQuarterRequest;
 use App\Models\SchoolYear;
 use App\Models\SchoolYearQuarter;
 use App\Services\QuarterLockService;
 use Carbon\Carbon;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 
 class SchoolYearQuarterController extends Controller
 {
@@ -32,21 +32,9 @@ class SchoolYearQuarterController extends Controller
     /**
      * Store a new quarter for a school year.
      */
-    public function store(Request $request, SchoolYear $schoolYear)
+    public function store(StoreSchoolYearQuarterRequest $request, SchoolYear $schoolYear)
     {
-        $validated = $request->validate([
-            'quarter' => [
-                'required',
-                'integer',
-                Rule::in([1, 2, 3, 4]),
-                Rule::unique('school_year_quarters')->where(function ($query) use ($schoolYear) {
-                    return $query->where('school_year_id', $schoolYear->id);
-                }),
-            ],
-            'start_date' => 'required|date',
-            'end_date' => 'required|date|after:start_date',
-            'grade_submission_deadline' => 'nullable|date|after_or_equal:end_date',
-        ]);
+        $validated = $request->validated();
 
         $startDate = Carbon::parse($validated['start_date']);
         $endDate = Carbon::parse($validated['end_date']);
@@ -85,19 +73,14 @@ class SchoolYearQuarterController extends Controller
     /**
      * Update a quarter.
      */
-    public function update(Request $request, SchoolYear $schoolYear, SchoolYearQuarter $quarter)
+    public function update(UpdateSchoolYearQuarterRequest $request, SchoolYear $schoolYear, SchoolYearQuarter $quarter)
     {
         // Ensure the quarter belongs to the school year
         if ($quarter->school_year_id !== $schoolYear->id) {
             abort(404);
         }
 
-        $validated = $request->validate([
-            'start_date' => 'required|date',
-            'end_date' => 'required|date|after:start_date',
-            'grade_submission_deadline' => 'nullable|date|after_or_equal:end_date',
-            'is_locked' => 'sometimes|boolean',
-        ]);
+        $validated = $request->validated();
 
         $startDate = Carbon::parse($validated['start_date']);
         $endDate = Carbon::parse($validated['end_date']);

@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Teacher;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Teacher\GetSectionsByGradeLevelRequest;
+use App\Http\Requests\Teacher\RenameTeacherSectionRequest;
+use App\Http\Requests\Teacher\StoreTeacherScheduleRequest;
 use App\Models\Attendance;
 use App\Models\Classes;
 use App\Models\Grade;
@@ -19,7 +22,6 @@ use App\Services\ScheduleConflictService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Validation\Rule;
 use Throwable;
 
 class TeacherClassController extends Controller
@@ -145,7 +147,7 @@ class TeacherClassController extends Controller
     /**
      * Store a new schedule for a class.
      */
-    public function storeSchedule(Request $request, Classes $class)
+    public function storeSchedule(StoreTeacherScheduleRequest $request, Classes $class)
     {
         try {
             $teacher = Auth::user()->teacher;
@@ -159,16 +161,7 @@ class TeacherClassController extends Controller
             $gradeValue = optional($class->section->gradeLevel)->level;
             $isLowerGrade = ! is_null($gradeValue) && in_array($gradeValue, [1, 2, 3]);
 
-            $validated = $request->validate([
-                'schedule_id' => 'nullable|exists:schedules,id',
-                'subject_id' => 'required|exists:subjects,id',
-                'teacher_id' => 'required|exists:teachers,id',
-                'day_of_week' => 'required|array|min:1',
-                'day_of_week.*' => 'in:monday,tuesday,wednesday,thursday,friday,saturday',
-                'start_time' => 'required|date_format:H:i',
-                'end_time' => 'required|date_format:H:i|after:start_time',
-                'room' => 'nullable|string|max:255',
-            ]);
+            $validated = $request->validated();
 
             if ($isLowerGrade && empty($validated['schedule_id'])) {
                 return redirect()->back()
@@ -308,7 +301,7 @@ class TeacherClassController extends Controller
     /**
      * Rename the section.
      */
-    public function renameSection(Request $request, Classes $class)
+    public function renameSection(RenameTeacherSectionRequest $request, Classes $class)
     {
         try {
             $teacher = Auth::user()->teacher;
@@ -318,18 +311,7 @@ class TeacherClassController extends Controller
             }
 
             $section = $class->section;
-            $gradeLevelId = $section->grade_level_id;
-
-            $validated = $request->validate([
-                'name' => [
-                    'required',
-                    'string',
-                    'max:255',
-                    Rule::unique('sections', 'name')->where(function ($query) use ($gradeLevelId) {
-                        $query->where('grade_level_id', $gradeLevelId);
-                    })->ignore($section->id),
-                ],
-            ]);
+            $validated = $request->validated();
 
             $section->update(['name' => $validated['name']]);
 
@@ -376,12 +358,10 @@ class TeacherClassController extends Controller
     /**
      * Get sections by grade level.
      */
-    public function getSectionsByGradeLevel(Request $request)
+    public function getSectionsByGradeLevel(GetSectionsByGradeLevelRequest $request)
     {
         try {
-            $request->validate([
-                'grade_level' => 'required',
-            ]);
+            $validated = $request->validated();
 
             $teacher = Auth::user()->teacher;
             $activeSchoolYear = SchoolYear::active()->first();

@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ActivateSchoolYearRequest;
+use App\Http\Requests\Admin\StoreSchoolYearRequest;
+use App\Http\Requests\Admin\UpdateSchoolYearRequest;
 use App\Models\Attendance;
 use App\Models\Classes;
 use App\Models\Enrollment;
@@ -13,7 +16,6 @@ use App\Models\Subject;
 use App\Models\Teacher;
 use App\Services\QuarterLockService;
 use Carbon\Carbon;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -316,17 +318,11 @@ class AdminDashboardController extends Controller
         ]);
     }
 
-    public function storeSchoolYear(Request $request)
+    public function storeSchoolYear(StoreSchoolYearRequest $request)
     {
         try {
-            // Handle the checkbox - convert to boolean
-            $request->merge(['is_active' => $request->has('is_active')]);
-
-            $data = $request->validate([
-                'start_date' => 'required|date',
-                'end_date' => 'required|date|after:start_date',
-                'is_active' => 'boolean',
-            ]);
+            // The checkbox is normalised to a boolean by the FormRequest.
+            $data = $request->validated();
 
             $startDate = Carbon::parse($data['start_date']);
             $endDate = Carbon::parse($data['end_date']);
@@ -414,19 +410,12 @@ class AdminDashboardController extends Controller
         }
     }
 
-    public function updateSchoolYear(Request $request, $id)
+    public function updateSchoolYear(UpdateSchoolYearRequest $request, $id)
     {
         try {
             $schoolYear = SchoolYear::findOrFail($id);
 
-            // Add this line to handle the unchecked checkbox
-            $request->merge(['is_active' => $request->has('is_active')]);
-
-            $data = $request->validate([
-                'start_date' => 'required|date',
-                'end_date' => 'required|date|after:start_date',
-                'is_active' => 'boolean',
-            ]);
+            $data = $request->validated();
 
             $startDate = Carbon::parse($data['start_date']);
             $endDate = Carbon::parse($data['end_date']);
@@ -538,13 +527,9 @@ class AdminDashboardController extends Controller
             ->with('success', 'Returned to the globally active school year.');
     }
 
-    public function setSchoolYearActive(Request $request, int $id)
+    public function setSchoolYearActive(ActivateSchoolYearRequest $request, int $id)
     {
-        $request->validate([
-            'confirmation' => ['required', 'string', 'in:CONFIRM'],
-        ], [
-            'confirmation.in' => 'You must type CONFIRM to set a school year as active.',
-        ]);
+        $validated = $request->validated();
 
         $schoolYear = SchoolYear::findOrFail($id);
 
