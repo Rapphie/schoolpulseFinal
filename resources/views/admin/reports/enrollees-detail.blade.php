@@ -233,28 +233,12 @@
 @endsection
 
 @push('scripts')
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const schoolYearSelect = document.getElementById('schoolYearSelect');
-            const gradeFilter = document.getElementById('gradeFilter');
-            const currentType = @json($type);
-
-            function updateFilters() {
-                const params = new URLSearchParams();
-                if (schoolYearSelect.value) {
-                    params.append('school_year_id', schoolYearSelect.value);
-                }
-                if (gradeFilter.value) {
-                    params.append('grade', gradeFilter.value);
-                }
-
-                const baseUrl = "{{ route('admin.reports.enrollees.detail', ['type' => '__TYPE__']) }}".replace(
-                    '__TYPE__', currentType);
-                window.location.href = params.toString() ? `${baseUrl}?${params.toString()}` : baseUrl;
-            }
-
-            schoolYearSelect.addEventListener('change', updateFilters);
-            gradeFilter.addEventListener('change', updateFilters);
-        });
-    </script>
+    @php
+        $pageData = [
+            'type' => $type,
+            'baseUrl' => route('admin.reports.enrollees.detail', ['type' => '__TYPE__']),
+        ];
+    @endphp
+    <script type="application/json" id="enrollees-detail-page-data">@json($pageData)</script>
+    @vite('resources/resources/js/pages/admin/enrollees-detail.js')
 @endpush

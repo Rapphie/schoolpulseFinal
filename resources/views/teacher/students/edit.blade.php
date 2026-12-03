@@ -284,21 +284,5 @@
 @endsection
 
 @push('scripts')
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            if (typeof feather !== 'undefined') {
-                feather.replace();
-            }
-
-            const form = document.getElementById('editStudentForm');
-            if (form) {
-                form.addEventListener('submit', function(e) {
-                    const submitBtn = form.querySelector('button[type="submit"]');
-                    submitBtn.disabled = true;
-                    submitBtn.innerHTML =
-                        '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
-                });
-            }
-        });
-    </script>
+    @vite('resources/js/pages/auto/teacher-students-edit.js')
 @endpush

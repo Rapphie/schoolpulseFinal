@@ -63,9 +63,5 @@
 @endsection
 
 @push('scripts')
-    <script>
-        $(document).ready(function() {
-            $('#studentsTable').DataTable();
-        });
-    </script>
+    @vite('resources/js/pages/auto/teacher-grades-show.js')
 @endpush

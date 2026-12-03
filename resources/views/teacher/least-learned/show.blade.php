@@ -133,58 +133,12 @@
 @endsection
 
 @push('scripts')
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const ctx = document.getElementById('categoryMasteryChart');
-            if (!ctx) {
-                return;
-            }
-            const labels = @json($categorySummary->pluck('category'));
-            const dataset = @json($categorySummary->pluck('avg_wrong_percentage')->map(fn($value) => round($value, 2)));
-            const backgroundColors = dataset.map(value => value > 50 ? 'rgba(231, 74, 59, 0.8)' :
-                'rgba(28, 200, 138, 0.8)');
-            const borderColors = backgroundColors.map(color => color.replace('0.8', '1'));
-
-            new Chart(ctx.getContext('2d'), {
-                type: 'bar',
-                data: {
-                    labels,
-                    datasets: [{
-                        label: '% of students who struggled',
-                        data: dataset,
-                        backgroundColor: backgroundColors,
-                        borderColor: borderColors,
-                        borderWidth: 1,
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            max: 100,
-                            ticks: {
-                                callback: value => `${value}%`
-                            }
-                        }
-                    },
-                    plugins: {
-                        legend: {
-                            display: false
-                        },
-                        tooltip: {
-                            callbacks: {
-                                label: ctx => `${ctx.raw}% of students answered incorrectly`
-                            }
-                        }
-                    }
-                }
-            });
-
-            if (window.feather) {
-                feather.replace();
-            }
-        });
-    </script>
+    @php
+        $pageData = [
+            'labels' => $categorySummary->pluck('category')->values(),
+            'dataset' => $categorySummary->pluck('avg_wrong_percentage')->map(fn ($value) => round($value, 2))->values(),
+        ];
+    @endphp
+    <script type="application/json" id="least-learned-show-page-data">@json($pageData)</script>
+    @vite('resources/resources/js/pages/teacher/least-learned-show.js')
 @endpush

@@ -364,10 +364,38 @@ Still open:
         modal, expressed as page-data flags); `teacher/students/show`
         785 Ã¢â€ â€™ 650 (section-history + attendance-chart blocks);
         `admin/subjects/index` 376 Ã¢â€ â€™ 277.
-- [ ] Finish the tail: ~1,280 inline JS lines remain in <100-line
-      fragments (admin sections/schedules index+create+edit, teachers
-      index, teacher schedules, least-learned report, assessments list...).
-- [ ] Move the 7 hand-loaded `public/css` page styles into Vite.
+      - **Round 25:** automated tail extraction — a generic script
+        (single `@push('scripts')` group containing exactly one Blade-free
+        `<script>` block) migrated **14 more views** to
+        `resources/js/pages/auto/*` (admin grade-levels/sections/
+        settings/teachers index+create+edit, school-year quarters,
+        profile, teacher grades/students pages). Inline JS remaining:
+        1,277 → **891 lines** across 38 views (all now small
+        Blade-state-bearing fragments).
+- [x] **Round 26 tail:** `admin/schedules/create` 189 → 111 lines
+      (5 Blade refs: old input + classes/subjects),
+      `admin/schedules/edit` 213 → 120 (prefilled schedule payload),
+      `admin/sections/show` 438 → 241 (two blocks incl. class-record
+      import modal; blob rendered with `JSON_UNESCAPED_SLASHES` so raw URLs
+      remain readable/assertable while staying HTML-safe). Inline JS:
+      891 → **620 lines**.
+- [x] **Round 27 tail — inline JS extraction essentially COMPLETE.**
+      Nine more views extracted: `teacher/schedules` (events blob),
+      `admin/reports/least_learned` (chart block behind an `@if` →
+      `hasChartData` flag), `teacher/assessments/list`,
+      `teacher/least-learned/show`, `teacher/attendance/pattern`, the
+      three report-detail pages (`attendance-detail`, `grades-detail`,
+      `enrollees-detail` — type template + filter/export URLs), plus the
+      standalone `auth/login` and `auth/change-password` pages (their own
+      Vite entries).
+      A missing-directory write failure was recovered from the committed
+      checkpoint without losing edits.
+      **Remaining inline JS: 23 lines total** — `errors/503` (18,
+      intentional: must render without the build pipeline),
+      `template/report-card` (4, print template), `errors/page` (1,
+      feather init). Inline JS: **~11,900 → 23 lines (99.8%)**.
+- [ ] Move the 7 hand-loaded `public/css` page styles into the Vite
+      pipeline (final Phase-5 item).
 - [x] **Library consolidation (round 18).** All CDN dependencies removed
       except the standalone maintenance page (intentional: it must render
       without the build pipeline). Concretely:

@@ -346,9 +346,5 @@
 @endsection
 
 @push('scripts')
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            feather.replace();
-        });
-    </script>
+    @vite('resources/js/pages/auto/admin-school-years-quarters-index.js')
 @endpush

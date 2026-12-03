@@ -263,11 +263,5 @@
 @endsection
 
 @push('scripts')
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            if (typeof feather !== 'undefined') {
-                feather.replace();
-            }
-        });
-    </script>
+    @vite('resources/js/pages/auto/teacher-students-index.js')
 @endpush

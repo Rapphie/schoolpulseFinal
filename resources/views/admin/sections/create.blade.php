@@ -86,9 +86,5 @@
 @endsection
 
 @push('scripts')
-    <script>
-        $(document).ready(function() {
-
-        });
-    </script>
+    @vite('resources/js/pages/auto/admin-sections-create.js')
 @endpush
