@@ -214,6 +214,8 @@ Real bugs found by the new suite:
 
 - [x] **Absenteeism analytics view decomposed (round 42).** `teacher/analytics/absenteeism.blade.php` (1,108 lines) extracted into seven validated partials (head info, tab nav, four pane tabs, intervention modals) reducing the main view to 457 lines. Two blocks (ML feature tables, student-insights pane) have conditionals that do not balance standalone, so they intentionally stay inline; every extracted range was compile-validated with `Blade::compileString` + PHP parse.
 
+- [x] **Recent-activities partial decomposed (round 43).** `admin/dashboard/recent-activities.blade.php` (720 lines) reduced to 69: activity card inline, school-year modals extracted into `modals/add-school-year` (125), `modals/school-year-management` (509, the per-year edit+quarters modals loop), `modals/delete-school-year` (21). Each range compile-validated standalone.
+
 ## Verification commands
 
 ```bash
