@@ -212,6 +212,8 @@ Real bugs found by the new suite:
 
 - [x] **Teacher class view decomposed (round 41).** `teacher/classes/view.blade.php` (698 lines) split into `cards` (98), `class-schedule` (186), and `modals/{manage-schedule,enroll-student,section-history}` (94/167/93). Main view 69 lines. Each extract compile-validated standalone before writing.
 
+- [x] **Absenteeism analytics view decomposed (round 42).** `teacher/analytics/absenteeism.blade.php` (1,108 lines) extracted into seven validated partials (head info, tab nav, four pane tabs, intervention modals) reducing the main view to 457 lines. Two blocks (ML feature tables, student-insights pane) have conditionals that do not balance standalone, so they intentionally stay inline; every extracted range was compile-validated with `Blade::compileString` + PHP parse.
+
 ## Verification commands
 
 ```bash
