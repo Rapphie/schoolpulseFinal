@@ -189,11 +189,18 @@ Still open:
       `STATUSES`; validation rules/defaults/scopes reference them;
       `StatusConstantsTest` diffs the lists against the live DB enums.
 - [ ] Convert remaining inline validation to FormRequests. **Progress:
-      29 → 35 `validate()` calls left (64 at round 28).** Extracted so far:
-      Teacher store/update, GradeLevel store/update,
-      ClassroomSection store/update/assignAdviser/updateCapacity/
-      storeSchedule/enrollStudent/updateStudent/renameSection,
-      assessment scores/quick-add/max-score/weights.
+      64 -> 24 `validate()` calls left (round 31; 33 FormRequest classes).**
+      Extracted so far: Teacher store/update, GradeLevel store/update,
+      ClassroomSection (8 endpoints), assessment scores/quick-add/
+      max-score/weights, Enrollment search/store/store-past-student,
+      admin Schedule store/update (including the lower-grade conditional
+      teacher rule), and the five oral-participation endpoints (via
+      `JsonFormRequest`, which preserves the `{success, message, errors}`
+      AJAX contract).
+      Remaining clusters (all inside try/catch with custom JSON/flash
+      handling): TeacherAttendance (3), TeacherClass (3),
+      AdminDashboard (3), Student (2), Analytics (2), Subject (2),
+      Profile (2), SchoolYearQuarter (2), and six single-call sites.
 - [x] **Dead assessment-create path removed (round 30).** The routed
       `teacher.assessments.create` form validated a legacy type vocabulary
       (`quiz`, `exam`, ...) that the `assessments.type` enum rejects, so any

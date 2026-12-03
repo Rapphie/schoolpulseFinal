@@ -3,6 +3,11 @@
 namespace App\Http\Controllers\Teacher;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Teacher\AppendOralParticipationScoresRequest;
+use App\Http\Requests\Teacher\OralParticipationScoresQueryRequest;
+use App\Http\Requests\Teacher\QuickSaveOralParticipationRequest;
+use App\Http\Requests\Teacher\SaveOralParticipationScoresRequest;
+use App\Http\Requests\Teacher\UpdateOralParticipationMaxScoreRequest;
 use App\Models\Assessment;
 use App\Models\AssessmentScore;
 use App\Models\Classes;
@@ -197,17 +202,12 @@ class OralParticipationController extends Controller
     /**
      * Save oral participation scores.
      */
-    public function saveScores(Request $request, Classes $class)
+    public function saveScores(SaveOralParticipationScoresRequest $request, Classes $class)
     {
         abort_unless($request->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
 
         try {
-            $validated = $request->validate([
-                'scores' => 'required|array',
-                'scores.*.student_id' => 'required|exists:students,id',
-                'scores.*.assessment_id' => 'required|exists:assessments,id',
-                'scores.*.score' => 'nullable|numeric|min:0',
-            ]);
+            $validated = $request->validated();
 
             $teacher = Auth::user()->teacher;
             if (! $teacher) {
@@ -295,15 +295,11 @@ class OralParticipationController extends Controller
      * Update maximum score for oral participation assessments.
      * Dynamically creates Performance Task 1 if it doesn't exist.
      */
-    public function updateMaxScore(Request $request, Classes $class)
+    public function updateMaxScore(UpdateOralParticipationMaxScoreRequest $request, Classes $class)
     {
         abort_unless($request->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
 
-        $request->validate([
-            'subject_id' => 'required|exists:subjects,id',
-            'quarter' => 'required|integer|in:1,2,3,4',
-            'max_score' => 'required|numeric|min:1|max:1000',
-        ]);
+        $validated = $request->validated();
 
         // Get active school year
         $activeSchoolYear = SchoolYear::active()->first();
@@ -447,12 +443,9 @@ class OralParticipationController extends Controller
      * Get students with their existing oral participation scores for a specific quarter.
      * Used by the quick add modal.
      */
-    public function getStudentsWithScores(Request $request, Classes $class)
+    public function getStudentsWithScores(OralParticipationScoresQueryRequest $request, Classes $class)
     {
-        $request->validate([
-            'subject_id' => 'required|exists:subjects,id',
-            'quarter' => 'required|integer|in:1,2,3,4',
-        ]);
+        $validated = $request->validated();
 
         $teacher = Auth::user()->teacher;
         if (! $teacher) {
@@ -498,19 +491,12 @@ class OralParticipationController extends Controller
      * Updates max score and saves all student scores in one request.
      * Dynamically creates Performance Task 1 if it doesn't exist.
      */
-    public function quickSave(Request $request, Classes $class)
+    public function quickSave(QuickSaveOralParticipationRequest $request, Classes $class)
     {
         abort_unless($request->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
 
         try {
-            $request->validate([
-                'subject_id' => 'required|exists:subjects,id',
-                'quarter' => 'required|integer|in:1,2,3,4',
-                'max_score' => 'required|numeric|min:1|max:1000',
-                'scores' => 'required|array',
-                'scores.*.student_id' => 'required|exists:students,id',
-                'scores.*.score' => 'required|numeric|min:0',
-            ]);
+            $validated = $request->validated();
 
             $teacher = Auth::user()->teacher;
             if (! $teacher) {
@@ -629,19 +615,12 @@ class OralParticipationController extends Controller
      * Create a new oral participation session (Assessment).
      * Creates a NEW assessment record for each session instead of accumulating.
      */
-    public function appendScores(Request $request, Classes $class)
+    public function appendScores(AppendOralParticipationScoresRequest $request, Classes $class)
     {
         abort_unless($request->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
 
         try {
-            $request->validate([
-                'subject_id' => 'required|exists:subjects,id',
-                'quarter' => 'required|integer|in:1,2,3,4',
-                'session_max_score' => 'required|numeric|min:1|max:1000',
-                'scores' => 'required|array',
-                'scores.*.student_id' => 'required|exists:students,id',
-                'scores.*.score' => 'required|numeric|min:0',
-            ]);
+            $validated = $request->validated();
 
             $teacher = Auth::user()->teacher;
             if (! $teacher) {

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreScheduleRequest;
+use App\Http\Requests\Admin\UpdateScheduleRequest;
 use App\Models\Classes;
 use App\Models\GradeLevel;
 use App\Models\Schedule;
@@ -201,19 +203,10 @@ class ScheduleController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreScheduleRequest $request)
     {
         try {
-            $validated = $request->validate([
-                'class_id' => 'required|exists:classes,id',
-                'subject_id' => 'required|exists:subjects,id',
-                'teacher_id' => 'required|exists:teachers,id',
-                'day_of_week' => 'required|array|min:1',
-                'day_of_week.*' => 'in:monday,tuesday,wednesday,thursday,friday,saturday',
-                'start_time' => 'required|date_format:H:i',
-                'end_time' => 'required|date_format:H:i|after:start_time',
-                'room' => 'nullable|string|max:255',
-            ]);
+            $validated = $request->validated();
 
             $class = Classes::with('section.gradeLevel')->findOrFail($validated['class_id']);
             $gradeValue = optional($class->section->gradeLevel)->level;
@@ -322,30 +315,18 @@ class ScheduleController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Schedule $schedule)
+    public function update(UpdateScheduleRequest $request, Schedule $schedule)
     {
         try {
-            $validated = $request->validate([
-                'class_id' => 'required|exists:classes,id',
-                'subject_id' => 'required|exists:subjects,id',
-                'day_of_week' => 'required|array|min:1',
-                'day_of_week.*' => 'in:monday,tuesday,wednesday,thursday,friday,saturday',
-                'start_time' => 'required|date_format:H:i',
-                'end_time' => 'required|date_format:H:i|after:start_time',
-                'room' => 'nullable|string|max:255',
-            ]);
+            $validated = $request->validated();
 
             $targetClass = Classes::with('section.gradeLevel')->findOrFail((int) $validated['class_id']);
-            $gradeValue = optional($targetClass->section->gradeLevel)->level;
-            $isLowerGrade = ! is_null($gradeValue) && in_array($gradeValue, [1, 2, 3]);
+            $isLowerGrade = $request->isLowerGradeClass();
 
             if ($isLowerGrade) {
                 $validated['teacher_id'] = $targetClass->teacher_id ?? $schedule->teacher_id;
             } else {
-                $teacherData = $request->validate([
-                    'teacher_id' => 'required|exists:teachers,id',
-                ]);
-                $validated['teacher_id'] = (int) $teacherData['teacher_id'];
+                $validated['teacher_id'] = (int) $validated['teacher_id'];
             }
 
             $days = array_values($validated['day_of_week']);

@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Teacher;
 use App\Exports\EnrolleesExport;
 use App\Exports\TeacherEnrolleesReport;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Teacher\SearchGuardiansRequest;
+use App\Http\Requests\Teacher\StoreEnrollmentRequest;
+use App\Http\Requests\Teacher\StorePastStudentEnrollmentRequest;
 use App\Models\Classes;
 use App\Models\Enrollment;
 use App\Models\Grade;
@@ -20,7 +23,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -53,11 +55,9 @@ class EnrollmentController extends Controller
         );
     }
 
-    public function searchGuardians(Request $request)
+    public function searchGuardians(SearchGuardiansRequest $request)
     {
-        $validated = $request->validate([
-            'q' => 'nullable|string|max:255',
-        ]);
+        $validated = $request->validated();
 
         $searchTerm = trim((string) ($validated['q'] ?? ''));
         if (mb_strlen($searchTerm) < 2) {
@@ -277,36 +277,10 @@ class EnrollmentController extends Controller
         ]);
     }
 
-    public function store(Request $request, ?Classes $class = null)
+    public function store(StoreEnrollmentRequest $request, ?Classes $class = null)
     {
         // 1. Validate all the fields from the "Enroll New Student" modal
-        $validated = $request->validate([
-            // Class selection
-            'class_id' => 'required|exists:classes,id',
-            // Student fields
-            'lrn' => 'nullable|string|max:12|unique:students,lrn',
-            'first_name' => 'required|string|max:255',
-            'last_name' => 'required|string|max:255',
-            'gender' => 'required|in:male,female',
-            'birthdate' => 'required|date',
-            'address' => 'nullable|string',
-            // ML Feature fields
-            'distance_km' => 'nullable|numeric|min:0|max:100',
-            'transportation' => 'nullable|string|max:50',
-            'family_income' => 'nullable|string|in:Low,Medium,High',
-            'use_existing_guardian' => 'nullable|boolean',
-            'guardian_id' => 'nullable|exists:guardians,id',
-
-            // Guardian fields
-            'guardian_first_name' => 'required|string|max:255',
-            'guardian_last_name' => 'required|string|max:255',
-            'guardian_email' => 'nullable|email|max:255',
-            'guardian_phone' => 'nullable|string|max:20',
-            'guardian_relationship' => 'required|in:parent,sibling,relative,guardian',
-
-            // Enrollment status
-            'enrollment_status' => ['nullable', 'string', Rule::in([Enrollment::STATUS_ENROLLED, Enrollment::STATUS_TRANSFERRED])],
-        ]);
+        $validated = $request->validated();
         $useExistingGuardian = (bool) ($validated['use_existing_guardian'] ?? false);
 
         // Resolve the class via route-model binding or fallback to validated class_id
@@ -355,7 +329,7 @@ class EnrollmentController extends Controller
         }
     }
 
-    public function storePastStudent(Request $request)
+    public function storePastStudent(StorePastStudentEnrollmentRequest $request)
     {
         $indexRoute = $this->getEnrollmentRouteName('index');
         $indexRouteParameters = [];
@@ -369,14 +343,7 @@ class EnrollmentController extends Controller
             }
         }
 
-        // Validate the incoming request - student_id can be single or comma-separated
-        $request->validate([
-            'student_id' => 'required|string',
-            'class_id' => 'required|exists:classes,id',
-            'student_type' => 'nullable|string|in:enroll,returning',
-            'student_updates' => 'nullable|string', // JSON string of student updates
-            'enrollment_status' => ['nullable', 'string', Rule::in([Enrollment::STATUS_ENROLLED, Enrollment::STATUS_TRANSFERRED])],
-        ]);
+        // student_id can be a single id or comma-separated list.\n        $validated = $request->validated();
 
         try {
             $class = Classes::findOrFail($request->class_id);
