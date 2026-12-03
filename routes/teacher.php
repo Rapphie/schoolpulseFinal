@@ -115,8 +115,6 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:teacher']]
 
         // Report Cards
         Route::get('/report-cards', [ReportCardController::class, 'index'])->name('report-cards');
-        Route::get('/report-card/show/{studentId}', [ReportCardOutputController::class, 'generateReportCard'])
-            ->name('report-card.show');
 
         // Least Learned Competencies
         Route::prefix('least-learned')->name('least-learned.')->group(function () {
@@ -129,7 +127,6 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:teacher']]
         Route::prefix('attendance')->name('attendance.')->group(function () {
             Route::get('/take', [TeacherAttendanceController::class, 'takeAttendance'])->name('take');
             Route::get('/records', [TeacherAttendanceController::class, 'attendanceRecords'])->name('records');
-            Route::post('/scan', [TeacherAttendanceController::class, 'scanAttendance'])->name('scan');
             Route::get('/get-students', [TeacherAttendanceController::class, 'getStudents'])->name('get-students');
             Route::post('/save', [TeacherAttendanceController::class, 'saveAttendance'])->name('save');
             Route::put('/{id}/delete', [TeacherAttendanceController::class, 'updateAttendance'])->name('update');

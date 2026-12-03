@@ -44,24 +44,6 @@ class Grade extends Model
         return $this->belongsTo(StudentProfile::class, 'student_profile_id');
     }
 
-    /**
-     * Scope to prefer student_profile_id when available for a given student and optional school year.
-     * Usage: Grade::profileAware($studentId, $schoolYearId?)
-     */
-    public function scopeProfileAware($query, int $studentId, ?int $schoolYearId = null)
-    {
-        if ($schoolYearId) {
-            $profile = \App\Models\StudentProfile::where('student_id', $studentId)->where('school_year_id', $schoolYearId)->first();
-            if ($profile) {
-                return $query->where('student_profile_id', $profile->id);
-            }
-
-            return $query->where('student_id', $studentId)->where('school_year_id', $schoolYearId);
-        }
-
-        return $query->where('student_id', $studentId);
-    }
-
     public function subject(): BelongsTo
     {
         return $this->belongsTo(Subject::class);

@@ -16,6 +16,7 @@ use App\Models\Subject;
 use App\Models\Teacher;
 use App\Services\QuarterLockService;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -59,8 +60,16 @@ class TeacherAttendanceController extends Controller
             $isActiveQuarterLocked = (bool) ($activeQuarterLockInfo['is_locked'] ?? false);
             $activeQuarterLockReason = $activeQuarterLockInfo['lock_reason_label'] ?? null;
 
-            $sections = Classes::where('teacher_id', $teacherId)
+            // A teacher can take attendance for any class they advise or any
+            // class where they handle a scheduled subject.
+            $sections = Classes::query()
                 ->where('school_year_id', $activeSchoolYear->id)
+                ->where(function (Builder $query) use ($teacherId) {
+                    $query->where('teacher_id', $teacherId)
+                        ->orWhereHas('schedules', function (Builder $scheduleQuery) use ($teacherId) {
+                            $scheduleQuery->where('schedules.teacher_id', $teacherId);
+                        });
+                })
                 ->with(['section.gradeLevel'])
                 ->get();
 
@@ -289,70 +298,6 @@ class TeacherAttendanceController extends Controller
     }
 
     /**
-     * Process QR code scan for attendance.
-     */
-    public function scanAttendance(Request $request)
-    {
-        try {
-            $request->validate([
-                'bar_code' => 'required|string',
-                'section_id' => 'required',
-                'subject_id' => 'required|exists:subjects,id',
-                'date' => 'required|date',
-            ]);
-
-            $barCode = $request->input('bar_code');
-            $student = Student::where('bar_code', $barCode)
-                ->orWhere('lrn', $barCode)
-                ->first();
-
-            if (! $student) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Student not found with this QR code',
-                ], 404);
-            }
-
-            if ($student->section_id != $request->input('section_id')) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Student is not in the selected section',
-                ], 400);
-            }
-
-            $activeSchoolYear = SchoolYear::active()->first();
-
-            if (! $activeSchoolYear) {
-                return response()->json(['message' => 'No active school year found.'], 400);
-            }
-
-            $attendance = Attendance::updateOrCreate(
-                [
-                    'student_id' => $student->id,
-                    'subject_id' => $request->subject_id,
-                    'date' => $request->date,
-                    'school_year_id' => $activeSchoolYear->id,
-                ],
-                [
-                    'status' => 'present',
-                    'teacher_id' => Auth::id(),
-                ]
-            );
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Attendance recorded successfully',
-                'student_name' => $student->full_name,
-                'student_id' => $student->id,
-            ]);
-        } catch (Throwable $e) {
-            Log::error('TeacherAttendanceController@scanAttendance error: '.$e->getMessage(), ['exception' => $e]);
-
-            return response()->json(['success' => false, 'message' => 'Unable to record attendance: '.$e->getMessage()], 500);
-        }
-    }
-
-    /**
      * Save attendance for multiple students.
      */
     public function saveAttendance(Request $request)
@@ -507,13 +452,14 @@ class TeacherAttendanceController extends Controller
      */
     public function updateAttendance(Request $request, $id)
     {
+        $request->validate([
+            'status' => ['required', Rule::in(['present', 'late', 'absent', 'excused'])],
+        ]);
+
+        $attendance = Attendance::findOrFail($id);
+        abort_unless($request->user()->can('manage', $attendance), 403, 'You can only modify attendance records you created.');
+
         try {
-            $request->validate([
-                'status' => ['required', Rule::in(['present', 'late', 'absent', 'excused'])],
-            ]);
-
-            $attendance = Attendance::findOrFail($id);
-
             if ($this->quarterLockService->isLocked((int) $attendance->school_year_id, (int) $attendance->quarter)) {
                 return redirect()->route('teacher.attendance.records')->with('error', 'This quarter is locked. Attendance changes are disabled.');
             }
@@ -532,11 +478,12 @@ class TeacherAttendanceController extends Controller
     /**
      * Delete a single attendance record.
      */
-    public function destroyAttendance($id)
+    public function destroyAttendance(Request $request, $id)
     {
-        try {
-            $attendance = Attendance::findOrFail($id);
+        $attendance = Attendance::findOrFail($id);
+        abort_unless($request->user()->can('manage', $attendance), 403, 'You can only modify attendance records you created.');
 
+        try {
             if ($this->quarterLockService->isLocked((int) $attendance->school_year_id, (int) $attendance->quarter)) {
                 return redirect()->route('teacher.attendance.records')->with('error', 'This quarter is locked. Attendance changes are disabled.');
             }
@@ -552,47 +499,6 @@ class TeacherAttendanceController extends Controller
     }
 
     /**
-     * Delete attendance record.
-     */
-    public function deleteAttendanceRecord($id)
-    {
-        try {
-            $userId = Auth::id();
-            $teacherId = Teacher::where('user_id', $userId)->value('id');
-
-            $recordToDelete = Attendance::findOrFail($id);
-
-            $date = $recordToDelete->date;
-            $subjectId = $recordToDelete->subject_id;
-            $studentIds = Student::where('section_id', $recordToDelete->student->section_id)->pluck('id')->toArray();
-
-            $profileIds = \App\Models\StudentProfile::whereIn('student_id', $studentIds)
-                ->where('school_year_id', $recordToDelete->school_year_id)
-                ->pluck('id')
-                ->toArray();
-
-            $deletedCount = Attendance::where('attendances.date', $date)
-                ->where('attendances.subject_id', $subjectId)
-                ->where('attendances.teacher_id', $teacherId)
-                ->where('attendances.school_year_id', $recordToDelete->school_year_id)
-                ->where(function ($q) use ($studentIds, $profileIds) {
-                    $q->whereIn('attendances.student_id', $studentIds);
-                    if (! empty($profileIds)) {
-                        $q->orWhereIn('attendances.student_profile_id', $profileIds);
-                    }
-                })
-                ->delete();
-
-            return redirect()->route('teacher.attendance.records')
-                ->with('success', "Attendance record deleted successfully. {$deletedCount} entries were removed.");
-        } catch (Throwable $e) {
-            Log::error('TeacherAttendanceController@deleteAttendanceRecord error: '.$e->getMessage(), ['exception' => $e]);
-
-            return redirect()->route('teacher.attendance.records')->with('error', 'Unable to delete attendance record: '.$e->getMessage());
-        }
-    }
-
-    /**
      * Get attendance summary data.
      */
     public function getAttendanceSummary(Request $request)
@@ -604,6 +510,8 @@ class TeacherAttendanceController extends Controller
             }
 
             $classId = $request->input('class_id');
+            $summaryClass = Classes::find($classId);
+            abort_unless($summaryClass && $request->user()->can('access', $summaryClass), 403, 'You do not advise or teach a subject in this class.');
             $subjectId = $request->input('subject_id');
             $dateToInput = $request->input('date_to');
             $dateFromInput = $request->input('date_from');

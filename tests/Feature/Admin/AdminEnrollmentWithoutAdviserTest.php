@@ -12,7 +12,6 @@ use App\Models\Section;
 use App\Models\Student;
 use App\Models\StudentProfile;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -20,8 +19,6 @@ use Tests\TestCase;
 
 class AdminEnrollmentWithoutAdviserTest extends TestCase
 {
-    use DatabaseTransactions;
-
     protected function setUp(): void
     {
         parent::setUp();

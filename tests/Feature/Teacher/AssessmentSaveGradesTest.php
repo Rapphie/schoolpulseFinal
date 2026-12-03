@@ -15,14 +15,11 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AssessmentSaveGradesTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private User $teacherUser;
 
     private Teacher $teacher;

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DateRange;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -9,6 +10,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SchoolYearQuarter extends Model
 {
+    protected static function booted(): void
+    {
+        // Manual quarter activation changes which school year is active.
+        static::saved(fn () => SchoolYear::forgetRealActiveCache());
+        static::deleted(fn () => SchoolYear::forgetRealActiveCache());
+    }
+
     protected $fillable = [
         'school_year_id',
         'quarter',
@@ -219,26 +227,10 @@ class SchoolYearQuarter extends Model
      */
     public static function findOverlapping(int $schoolYearId, $startDate, $endDate, ?int $excludeId = null): ?self
     {
-        $start = Carbon::parse($startDate);
-        $end = Carbon::parse($endDate);
-
         return static::query()
             ->where('school_year_id', $schoolYearId)
             ->when($excludeId, fn ($q) => $q->where('id', '!=', $excludeId))
-            ->where(function ($query) use ($start, $end) {
-                $query->where(function ($q) use ($start) {
-                    $q->where('start_date', '<=', $start)
-                        ->where('end_date', '>=', $start);
-                })
-                    ->orWhere(function ($q) use ($end) {
-                        $q->where('start_date', '<=', $end)
-                            ->where('end_date', '>=', $end);
-                    })
-                    ->orWhere(function ($q) use ($start, $end) {
-                        $q->where('start_date', '>=', $start)
-                            ->where('end_date', '<=', $end);
-                    });
-            })
+            ->tap(fn (Builder $query) => DateRange::whereOverlaps($query, 'start_date', 'end_date', Carbon::parse($startDate), Carbon::parse($endDate)))
             ->first();
     }
 

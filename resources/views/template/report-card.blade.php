@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Learner's Progress Report Card</title>
-    <link href="https://fonts.googleapis.com/css2?family=Times+New+Roman&display=swap" rel="stylesheet">
+    {{-- Print template: use system serif fonts rather than an unavailable webfont. --}}
     <style>
         body {
             font-family: 'Times New Roman', Times, serif;

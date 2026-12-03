@@ -106,13 +106,7 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:admin']], 
             Route::delete('/destroy/{class}', [ClassroomSectionController::class, 'destroyClass'])->name('destroy');
 
             // Section Students
-            Route::post('/sections/students/{section}', [ClassroomSectionController::class, 'addStudent'])->name('students.store');
             Route::delete('/{section}/students/{student}', [ClassroomSectionController::class, 'removeStudent'])->name('students.destroy');
-
-            // Section Subjects
-            Route::post('/{section}/subjects', [ClassroomSectionController::class, 'addSubject'])->name('subjects.store');
-            Route::post('/subjects/create', [ClassroomSectionController::class, 'create'])->name('subjects.create');
-            Route::delete('/{section}/subjects/{subject}', [ClassroomSectionController::class, 'removeSubject'])->name('subjects.destroy');
 
             // Section Schedule
             Route::get('/{section}/schedule', [ClassroomSectionController::class, 'schedule'])->name('schedule');
@@ -133,7 +127,10 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:admin']], 
 
         // Schedules & Grade Levels
         Route::resource('schedules', ScheduleController::class);
-        Route::resource('grade-levels', GradeLevelController::class);
+        // The grade-levels UI only manages the index/store/update/destroy
+        // flows; create/show/edit were never implemented (empty stubs).
+        Route::resource('grade-levels', GradeLevelController::class)
+            ->except(['create', 'show', 'edit']);
 
         // Reports
         Route::prefix('reports')->name('reports.')->group(function () {

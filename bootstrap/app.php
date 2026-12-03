@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CanonicalizeHostAndScheme;
 use App\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -15,6 +16,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Restore the host/scheme canonicalization that the legacy HTTP
+        // kernel used to register; it silently stopped running when the
+        // application moved to the Laravel 11+ bootstrap configuration.
+        $middleware->prepend(CanonicalizeHostAndScheme::class);
+
         $middleware->alias([
             'password.confirm' => \Illuminate\Auth\Middleware\RequirePassword::class,
             'password.force-change' => \App\Http\Middleware\ForcePasswordChange::class,

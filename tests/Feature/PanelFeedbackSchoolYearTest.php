@@ -11,13 +11,10 @@ use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Services\StudentProfileService;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class PanelFeedbackSchoolYearTest extends TestCase
 {
-    use DatabaseTransactions;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -25,7 +22,8 @@ class PanelFeedbackSchoolYearTest extends TestCase
     }
 
     /**
-     * Helper to get or skip test dependencies.
+     * Self-contained base data: the active school year and admin come from
+     * the TestCase seeding; the teacher is created fresh for the test.
      *
      * @return array{admin: User, teacher: Teacher, schoolYear: SchoolYear}
      */
@@ -36,21 +34,38 @@ class PanelFeedbackSchoolYearTest extends TestCase
             $this->markTestSkipped('No active school year found.');
         }
 
-        $adminUser = User::where('role_id', 1)->first();
-        if (! $adminUser) {
-            $this->markTestSkipped('No admin user found.');
-        }
+        $adminUser = User::where('role_id', 1)->firstOrFail();
 
-        $teacher = Teacher::whereHas('user')->first();
-        if (! $teacher) {
-            $this->markTestSkipped('No teacher with a user account found.');
-        }
+        [, $teacher] = $this->createTeacherUser();
 
         return [
             'admin' => $adminUser,
             'teacher' => $teacher,
             'schoolYear' => $activeSchoolYear,
         ];
+    }
+
+    /**
+     * @return array{0: User, 1: Teacher}
+     */
+    private function createTeacherUser(): array
+    {
+        $user = User::factory()->create([
+            'role_id' => 2,
+            'temporary_password' => null,
+        ]);
+
+        $teacher = Teacher::create([
+            'user_id' => $user->id,
+            'phone' => '09'.fake()->numerify('#########'),
+            'gender' => 'male',
+            'date_of_birth' => '1990-01-01',
+            'address' => 'Panel school year test address',
+            'qualification' => 'Bachelor of Education',
+            'status' => 'active',
+        ]);
+
+        return [$user, $teacher];
     }
 
     // ========================================================================
@@ -140,6 +155,26 @@ class PanelFeedbackSchoolYearTest extends TestCase
     public function test_dashboard_shows_slots_per_grade_level(): void
     {
         $data = $this->getBaseTestData();
+
+        // The slots panel renders one row per grade level that has a
+        // class in the active school year.
+        $gradeLevel = GradeLevel::firstOrCreate(
+            ['level' => 1],
+            ['name' => 'Grade 1', 'description' => 'Slots test grade level'],
+        );
+
+        $section = Section::create([
+            'name' => 'SLOTS-'.uniqid(),
+            'grade_level_id' => $gradeLevel->id,
+            'description' => 'Slots test section',
+        ]);
+
+        Classes::create([
+            'section_id' => $section->id,
+            'school_year_id' => $data['schoolYear']->id,
+            'teacher_id' => $data['teacher']->id,
+            'capacity' => 40,
+        ]);
 
         $response = $this->actingAs($data['admin'])
             ->get(route('admin.dashboard'));
@@ -261,15 +296,16 @@ class PanelFeedbackSchoolYearTest extends TestCase
             'is_promotion_open' => false,
         ]);
 
-        $gradeLevel = GradeLevel::where('level', 1)->first();
-        if (! $gradeLevel) {
-            $this->markTestSkipped('Grade level 1 not found.');
-        }
+        $gradeLevel = GradeLevel::firstOrCreate(
+            ['level' => 1],
+            ['name' => 'Grade 1', 'description' => 'Panel school year test grade level'],
+        );
 
-        $section = Section::where('grade_level_id', $gradeLevel->id)->first();
-        if (! $section) {
-            $this->markTestSkipped('No section for grade level 1 found.');
-        }
+        $section = Section::create([
+            'name' => 'EB-'.uniqid(),
+            'grade_level_id' => $gradeLevel->id,
+            'description' => 'Enrollment block test section',
+        ]);
 
         $class = Classes::create([
             'section_id' => $section->id,
@@ -278,10 +314,14 @@ class PanelFeedbackSchoolYearTest extends TestCase
             'capacity' => 40,
         ]);
 
-        $student = Student::first();
-        if (! $student) {
-            $this->markTestSkipped('No student found.');
-        }
+        $student = Student::create([
+            'lrn' => fake()->unique()->numerify('############'),
+            'student_id' => 'PF-SY-'.uniqid(),
+            'first_name' => 'Enrollment',
+            'last_name' => 'Student',
+            'gender' => 'male',
+            'birthdate' => '2015-01-01',
+        ]);
 
         $service = new StudentProfileService;
 

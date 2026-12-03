@@ -7,13 +7,10 @@ use App\Models\GradeLevelSubject;
 use App\Models\Role;
 use App\Models\Subject;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class GradeLevelSubjectMatrixTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private function ensureRole(string $name, int $id): Role
     {
         return Role::firstOrCreate(['id' => $id], ['name' => $name, 'description' => ucfirst($name)]);

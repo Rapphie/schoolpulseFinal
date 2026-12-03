@@ -4,13 +4,10 @@ namespace Tests\Feature\Admin;
 
 use App\Models\SchoolYear;
 use App\Models\SchoolYearQuarter;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class SchoolYearActiveResolutionTest extends TestCase
 {
-    use DatabaseTransactions;
-
     public function test_get_real_active_repairs_when_manual_quarter_exists_but_no_active_school_year(): void
     {
         SchoolYear::query()->update(['is_active' => false]);

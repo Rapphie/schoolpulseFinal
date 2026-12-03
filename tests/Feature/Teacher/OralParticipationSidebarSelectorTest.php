@@ -13,14 +13,11 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class OralParticipationSidebarSelectorTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private SchoolYear $activeSchoolYear;
 
     private User $teacherUser;

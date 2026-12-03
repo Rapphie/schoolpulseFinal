@@ -10,6 +10,7 @@ use App\Models\SchoolYear;
 use App\Models\Student;
 use App\Services\Attendance\ReportCardAttendanceService;
 use App\Services\GradeService;
+use App\Support\GradeEvaluation;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use PhpOffice\PhpWord\TemplateProcessor;
@@ -140,12 +141,8 @@ class ReportCardOutputController extends Controller
             }
 
             // Set general average and final remarks
-            $finalRemarks = '';
-            if ($generalAverage !== null) {
-                $finalRemarks = $generalAverage >= 75 ? 'Passed' : 'Failed';
-            }
             $templateProcessor->setValue('general_average', $generalAverage ?? '');
-            $templateProcessor->setValue('final_remarks', $finalRemarks);
+            $templateProcessor->setValue('final_remarks', GradeEvaluation::remark($generalAverage));
 
             // Set attendance placeholders
             $months = array_values(ReportCardAttendanceService::reportCardMonthMapping());

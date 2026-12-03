@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Support\Quarters;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\ToCollection;
 
@@ -29,13 +30,6 @@ class ReportCardImport implements ToCollection
         'GRADE & SECTION:' => 'grade_section',
         'TEACHER:' => 'teacher',
         'SUBJECT:' => 'subject',
-    ];
-
-    private array $quarterMap = [
-        '1ST QUARTER' => '1',
-        '2ND QUARTER' => '2',
-        '3RD QUARTER' => '3',
-        '4TH QUARTER' => '4',
     ];
 
     /**
@@ -121,7 +115,6 @@ class ReportCardImport implements ToCollection
     private function findQuarterColumns(Collection $rows)
     {
         $this->quarterColumns = [];
-        $quartersToFind = array_keys($this->quarterMap);
 
         foreach ($rows->take(15) as $row) {
             foreach ($row as $colIndex => $cellValue) {
@@ -129,18 +122,14 @@ class ReportCardImport implements ToCollection
                     continue;
                 }
 
-                // The headers in your file are "1st Quarter", not "1ST QUARTER"
-                // We need to match that, but do it case-insensitively.
-                $cleanedCellValue = strtoupper(trim($cellValue));
+                // Match any supported quarter spelling case-insensitively.
+                $quarter = Quarters::tryFromValue((string) $cellValue);
 
-                // Also, your quarter map keys are "1ST Quarter", which is inconsistent.
-                // Let's standardize on full uppercase.
-                if (in_array(strtoupper($cellValue), $quartersToFind)) {
-                    $quarterKey = $this->quarterMap[strtoupper($cellValue)];
-                    $this->quarterColumns[$quarterKey] = $colIndex;
+                if ($quarter !== null) {
+                    $this->quarterColumns[(string) $quarter] = $colIndex;
                 }
             }
-            if (count($this->quarterColumns) === count($this->quarterMap)) {
+            if (count($this->quarterColumns) === Quarters::MAX) {
                 break;
             }
         }

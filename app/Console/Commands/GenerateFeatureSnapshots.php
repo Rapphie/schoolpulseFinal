@@ -44,7 +44,7 @@ class GenerateFeatureSnapshots extends Command
 
         $svc = new StudentFeaturesService;
         $features = $svc->computeBatchFeaturesForStudents($studentIds, $sy->id, Carbon::now());
-        $svc->persistSnapshots($features, $sy->id, env('FEATURE_MODEL_VERSION', null));
+        $svc->persistSnapshots($features, $sy->id, config('services.features.model_version'));
 
         $this->info('Persisted snapshots for '.count($features).' students.');
 

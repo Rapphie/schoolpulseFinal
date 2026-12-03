@@ -12,14 +12,11 @@ use App\Models\StudentProfile;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Services\StudentProfileService;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class StudentProfileStatusOnEnrollmentTest extends TestCase
 {
-    use DatabaseTransactions;
-
     /**
      * When a student profile already exists with 'pending' status,
      * enrolling the student should update the profile status to 'enrolled'.

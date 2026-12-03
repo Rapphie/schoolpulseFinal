@@ -29,6 +29,8 @@ class Student extends Model
     protected $casts = [
         'birthdate' => 'date',
         'enrollment_date' => 'date',
+        'guardian_id' => 'integer',
+        'distance_km' => 'float',
     ];
 
     public function guardian(): BelongsTo

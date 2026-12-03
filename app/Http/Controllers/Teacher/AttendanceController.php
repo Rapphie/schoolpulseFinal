@@ -23,39 +23,6 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AttendanceController extends Controller
 {
-    public function getSubjectsForClass(Classes $class, Request $request)
-    {
-
-        $teacher = Teacher::where('user_id', Auth::id())->firstOrFail();
-
-        $activeSchoolYear = SchoolYear::getRealActive();
-        $scheduleQuery = Schedule::with('subject')
-            ->where('class_id', $class->id)
-            ->where('teacher_id', $teacher->id);
-
-        if ($activeSchoolYear) {
-            $scheduleQuery->whereHas('class', function ($q) use ($activeSchoolYear) {
-                $q->where('school_year_id', $activeSchoolYear->id);
-            });
-        }
-
-        $subjects = $scheduleQuery
-            ->get()
-            ->pluck('subject')
-            ->filter()
-            ->unique('id')
-            ->values()
-            ->map(function ($subject) {
-                return [
-                    'id' => $subject->id,
-                    'name' => $subject->name,
-                    'code' => $subject->code ?? null,
-                ];
-            });
-
-        return response()->json($subjects);
-    }
-
     public function attendancePattern(Request $request)
     {
         $teacher = Teacher::where('user_id', Auth::id())->firstOrFail();

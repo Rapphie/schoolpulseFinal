@@ -7,7 +7,7 @@
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
     <title>SchoolPulse Change Password</title>
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    {{-- Icons come from the local Font Awesome bundle in components/head. --}}
     @include('components.head')
     <link rel="stylesheet" href="{{ asset('css/auth/change-password.css') }}">
 </head>

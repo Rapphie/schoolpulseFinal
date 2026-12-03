@@ -8,13 +8,10 @@ use App\Models\SchoolYear;
 use App\Models\SchoolYearMonthDay;
 use App\Models\SchoolYearQuarter;
 use App\Models\Subject;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class BackfillSchoolYearSettingsCommandTest extends TestCase
 {
-    use DatabaseTransactions;
-
     public function test_command_warns_when_active_school_year_is_missing(): void
     {
         SchoolYear::query()->update(['is_active' => false]);

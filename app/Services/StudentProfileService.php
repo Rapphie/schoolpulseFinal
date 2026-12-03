@@ -7,6 +7,7 @@ use App\Models\Enrollment;
 use App\Models\SchoolYear;
 use App\Models\Student;
 use App\Models\StudentProfile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class StudentProfileService
@@ -86,21 +87,25 @@ class StudentProfileService
             throw new \RuntimeException('Enrollment for this school year is not open.');
         }
 
-        // Ensure profile exists for the resolved school year
-        $profile = $this->ensureProfileForEnrollment($student, $class, $schoolYearId);
+        // Ensure profile exists for the resolved school year, carry the
+        // promotion bookkeeping, and create the enrollment as one atomic
+        // unit so a mid-failure can never leave partial state behind.
+        return DB::transaction(function () use ($student, $class, $schoolYearId, $enrollmentData) {
+            $profile = $this->ensureProfileForEnrollment($student, $class, $schoolYearId);
 
-        // Auto-update the previous year's profile status to "promoted" if the student
-        // is advancing to a higher grade level in a new school year.
-        $this->markPreviousProfileAsPromoted($student, $schoolYearId, $profile->grade_level_id);
+            // Auto-update the previous year's profile status to "promoted" if the student
+            // is advancing to a higher grade level in a new school year.
+            $this->markPreviousProfileAsPromoted($student, $schoolYearId, $profile->grade_level_id);
 
-        // Add profile link to enrollment data
-        $enrollmentData['student_profile_id'] = $profile->id;
+            // Add profile link to enrollment data
+            $enrollmentData['student_profile_id'] = $profile->id;
 
-        if (! array_key_exists('enrollment_date', $enrollmentData) || ! $enrollmentData['enrollment_date']) {
-            $enrollmentData['enrollment_date'] = now()->toDateString();
-        }
+            if (! array_key_exists('enrollment_date', $enrollmentData) || ! $enrollmentData['enrollment_date']) {
+                $enrollmentData['enrollment_date'] = now()->toDateString();
+            }
 
-        return Enrollment::create($enrollmentData);
+            return Enrollment::create($enrollmentData);
+        });
     }
 
     /**

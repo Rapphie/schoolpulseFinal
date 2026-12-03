@@ -28,6 +28,31 @@ return [
         'key' => env('RESEND_KEY'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Prediction Analytics (Python)
+    |--------------------------------------------------------------------------
+    |
+    | The local Python service that produces student risk predictions and
+    | feature tables. Configure via PREDICTION_SERVICE_URL so deployments
+    | beyond localhost do not silently hit the fallback address.
+    |
+    */
+
+    'prediction' => [
+        'url' => env('PREDICTION_SERVICE_URL', 'http://127.0.0.1:8001'),
+        'timeout' => [
+            'batch' => (int) env('PREDICTION_TIMEOUT_BATCH', 8),
+            'single' => (int) env('PREDICTION_TIMEOUT_SINGLE', 5),
+            'tables' => (int) env('PREDICTION_TIMEOUT_TABLES', 15),
+            'health' => (int) env('PREDICTION_TIMEOUT_HEALTH', 2),
+        ],
+    ],
+
+    'features' => [
+        'model_version' => env('FEATURE_MODEL_VERSION'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

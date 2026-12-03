@@ -2,10 +2,7 @@
 
 namespace App\Http\Controllers\Teacher;
 
-use App\Exports\AssessmentClassRecordExport;
-use App\Exports\AssessmentClassRecordWorkbookExport;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Teacher\ExportClassRecordRequest;
 use App\Http\Requests\Teacher\SaveGradesRequest;
 use App\Models\Assessment;
 use App\Models\AssessmentScore;
@@ -20,9 +17,6 @@ use App\Services\QuarterLockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
-use Maatwebsite\Excel\Facades\Excel;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AssessmentController extends Controller
 {
@@ -319,6 +313,9 @@ class AssessmentController extends Controller
      */
     public function editScores(Classes $class, Assessment $assessment)
     {
+        abort_unless(Auth::user()->can('access', $class), 403, 'You do not have access to this class.');
+        abort_unless((int) $assessment->class_id === (int) $class->id, 404, 'Assessment not found for this class.');
+
         // Build lookup of scores for this assessment (both by student_profile_id and student_id)
         $scores = AssessmentScore::where('assessment_id', $assessment->id)->get();
         $scoresByProfile = $scores->whereNotNull('student_profile_id')->keyBy('student_profile_id');
@@ -348,6 +345,14 @@ class AssessmentController extends Controller
      */
     public function updateScores(Request $request, Classes $class, Assessment $assessment)
     {
+        abort_unless($request->user()->can('access', $class), 403, 'You do not have access to this class.');
+        abort_unless((int) $assessment->class_id === (int) $class->id, 404, 'Assessment not found for this class.');
+
+        if ($this->quarterLockService->isLocked((int) $class->school_year_id, (int) $assessment->quarter)) {
+            return redirect()->route('teacher.assessments.index', $class)
+                ->with('error', "Quarter {$assessment->quarter} is locked. Score changes are disabled.");
+        }
+
         if ($assessment->max_score === null) {
             return redirect()->back()->with('error', 'Please set the maximum score (total items) for this assessment before entering scores.');
         }
@@ -428,6 +433,10 @@ class AssessmentController extends Controller
      */
     public function destroy(Classes $class, Assessment $assessment)
     {
+        abort_unless(request()->user()->can('access', $class), 403, 'You do not have access to this class.');
+        abort_unless((int) $assessment->class_id === (int) $class->id, 404, 'Assessment not found for this class.');
+        abort_unless(request()->user()->can('manage', $assessment), 403, 'Only the assessment owner or the class adviser can delete this assessment.');
+
         $assessment->delete(); // The onDelete('cascade') on the assessment_scores table will handle the rest.
 
         // If AJAX / expects JSON, return JSON response
@@ -630,70 +639,6 @@ class AssessmentController extends Controller
                 'message' => 'Unexpected error saving grades.',
             ], 500);
         }
-    }
-
-    // public function exportClassRecord(ExportClassRecordRequest $request, Classes $class): BinaryFileResponse
-    // {
-    //     $teacher = Auth::user()->teacher;
-    //     if (! $teacher) {
-    //         abort(403, 'You must be a registered teacher to export class records.');
-    //     }
-
-    //     $validated = $request->validated();
-    //     $quarter = (int) ($validated['quarter'] ?? 0);
-    //     if ($quarter < 1 || $quarter > 4) {
-    //         abort(422, 'A valid quarter is required to export a class record.');
-    //     }
-
-    //     $subject = $this->resolveExportSubject($class, (int) $validated['subject_id'], $teacher->id);
-
-    //     return Excel::download(
-    //         new AssessmentClassRecordExport($class, $subject, $teacher->id, $quarter),
-    //         $this->buildClassRecordFilename($class, $subject, "q{$quarter}")
-    //     );
-    // }
-
-    // public function exportClassRecordAll(ExportClassRecordRequest $request, Classes $class): BinaryFileResponse
-    // {
-    //     $teacher = Auth::user()->teacher;
-    //     if (! $teacher) {
-    //         abort(403, 'You must be a registered teacher to export class records.');
-    //     }
-
-    //     $validated = $request->validated();
-    //     $subject = $this->resolveExportSubject($class, (int) $validated['subject_id'], $teacher->id);
-
-    //     return Excel::download(
-    //         new AssessmentClassRecordWorkbookExport($class, $subject, $teacher->id),
-    //         $this->buildClassRecordFilename($class, $subject, 'all-quarters')
-    //     );
-    // }
-
-    private function resolveExportSubject(Classes $class, int $subjectId, int $teacherId): Subject
-    {
-        $subject = Subject::findOrFail($subjectId);
-        $isClassAdviser = (int) $class->teacher_id === $teacherId;
-        $hasScheduleAccess = $class->schedules()
-            ->where('subject_id', $subjectId)
-            ->where('teacher_id', $teacherId)
-            ->exists();
-
-        if (! $isClassAdviser && ! $hasScheduleAccess) {
-            abort(403, 'You do not have permission to export records for this subject.');
-        }
-
-        return $subject;
-    }
-
-    private function buildClassRecordFilename(Classes $class, Subject $subject, string $scope): string
-    {
-        $class->loadMissing('section');
-
-        $sectionSlug = Str::slug((string) ($class->section?->name ?? "class-{$class->id}"));
-        $subjectSlug = Str::slug((string) ($subject->name ?: "subject-{$subject->id}"));
-        $timestamp = now()->format('Ymd_His');
-
-        return "class-record_{$sectionSlug}_{$subjectSlug}_{$scope}_{$timestamp}.xlsx";
     }
 
     /**

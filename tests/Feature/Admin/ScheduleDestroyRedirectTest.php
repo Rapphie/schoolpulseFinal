@@ -11,13 +11,10 @@ use App\Models\Section;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class ScheduleDestroyRedirectTest extends TestCase
 {
-    use DatabaseTransactions;
-
     public function test_admin_schedule_destroy_redirects_to_manage_page_for_schedule_section(): void
     {
         $this->withoutVite();

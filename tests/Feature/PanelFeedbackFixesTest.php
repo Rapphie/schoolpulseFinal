@@ -16,14 +16,11 @@ use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Services\StudentProfileService;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class PanelFeedbackFixesTest extends TestCase
 {
-    use DatabaseTransactions;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -34,7 +31,8 @@ class PanelFeedbackFixesTest extends TestCase
     }
 
     /**
-     * Helper to get or skip test dependencies.
+     * Self-contained base data: the active school year comes from the
+     * TestCase seeding; the teacher is created fresh for the test.
      *
      * @return array{teacher: Teacher, schoolYear: SchoolYear}
      */
@@ -45,15 +43,93 @@ class PanelFeedbackFixesTest extends TestCase
             $this->markTestSkipped('No active school year found.');
         }
 
-        $teacher = Teacher::whereHas('user')->first();
-        if (! $teacher) {
-            $this->markTestSkipped('No teacher with a user account found.');
-        }
+        [, $teacher] = $this->createTeacherUser();
 
         return [
             'teacher' => $teacher,
             'schoolYear' => $activeSchoolYear,
         ];
+    }
+
+    /**
+     * @return array{0: User, 1: Teacher}
+     */
+    private function createTeacherUser(): array
+    {
+        $user = User::factory()->create([
+            'role_id' => 2,
+            'temporary_password' => null,
+        ]);
+
+        $teacher = Teacher::create([
+            'user_id' => $user->id,
+            'phone' => '09'.fake()->numerify('#########'),
+            'gender' => 'male',
+            'date_of_birth' => '1990-01-01',
+            'address' => 'Panel feedback test address',
+            'qualification' => 'Bachelor of Education',
+            'status' => 'active',
+        ]);
+
+        return [$user, $teacher];
+    }
+
+    private function ensureGradeLevel(int $level): GradeLevel
+    {
+        return GradeLevel::firstOrCreate(
+            ['level' => $level],
+            ['name' => 'Grade '.$level, 'description' => 'Panel feedback test grade level'],
+        );
+    }
+
+    private function makeAdvisedClass(Teacher $teacher, SchoolYear $schoolYear, GradeLevel $gradeLevel, string $prefix): Classes
+    {
+        $section = Section::create([
+            'name' => $prefix.'-'.uniqid(),
+            'grade_level_id' => $gradeLevel->id,
+            'description' => $prefix.' test section',
+        ]);
+
+        return Classes::create([
+            'section_id' => $section->id,
+            'school_year_id' => $schoolYear->id,
+            'teacher_id' => $teacher->id,
+            'capacity' => 40,
+        ]);
+    }
+
+    private function makeSubject(GradeLevel $gradeLevel, string $prefix): Subject
+    {
+        return Subject::create([
+            'name' => $prefix.' Subject '.uniqid(),
+            'code' => strtoupper($prefix).uniqid(),
+            'grade_level_id' => $gradeLevel->id,
+            'description' => $prefix.' test subject',
+            'is_active' => true,
+        ]);
+    }
+
+    private function enrollStudentInClass(Classes $class, SchoolYear $schoolYear, string $firstName = 'Test'): Student
+    {
+        $student = Student::create([
+            'lrn' => fake()->unique()->numerify('############'),
+            'student_id' => 'PF-'.uniqid(),
+            'first_name' => $firstName,
+            'last_name' => 'Student',
+            'gender' => 'male',
+            'birthdate' => '2014-01-01',
+        ]);
+
+        Enrollment::create([
+            'student_id' => $student->id,
+            'class_id' => $class->id,
+            'school_year_id' => $schoolYear->id,
+            'teacher_id' => $class->teacher_id,
+            'enrollment_date' => now()->toDateString(),
+            'status' => 'enrolled',
+        ]);
+
+        return $student;
     }
 
     // ========================================================================
@@ -65,31 +141,21 @@ class PanelFeedbackFixesTest extends TestCase
         $data = $this->getBaseTestData();
         $activeSchoolYear = $data['schoolYear'];
 
-        $gradeLevel1 = GradeLevel::where('level', 1)->first();
-        $gradeLevel2 = GradeLevel::where('level', 2)->first();
-        if (! $gradeLevel1 || ! $gradeLevel2) {
-            $this->markTestSkipped('Grade levels 1 and 2 are required.');
-        }
+        $gradeLevel1 = $this->ensureGradeLevel(1);
+        $gradeLevel2 = $this->ensureGradeLevel(2);
 
-        // Pick a student that does NOT already have an enrollment for the active school year
-        $student = Student::whereDoesntHave('enrollments', function ($q) use ($activeSchoolYear) {
-            $q->where('school_year_id', $activeSchoolYear->id);
-        })->first();
-
-        if (! $student) {
-            // Create a fresh student if all existing ones are already enrolled
-            $student = Student::create([
-                'lrn' => 'TEST'.now()->timestamp,
-                'first_name' => 'Test',
-                'last_name' => 'PromotionStudent',
-                'gender' => 'male',
-                'birth_date' => '2015-01-01',
-            ]);
-        }
+        $student = Student::create([
+            'lrn' => fake()->unique()->numerify('############'),
+            'student_id' => 'PF-PROM-'.uniqid(),
+            'first_name' => 'Promotion',
+            'last_name' => 'Student',
+            'gender' => 'male',
+            'birthdate' => '2015-01-01',
+        ]);
 
         // Create a "previous" school year and profile
         $previousSchoolYear = SchoolYear::create([
-            'name' => '2024-2025-test',
+            'name' => '2024-2025-test-'.uniqid(),
             'start_date' => '2024-06-01',
             'end_date' => '2025-03-31',
             'is_active' => false,
@@ -102,25 +168,7 @@ class PanelFeedbackFixesTest extends TestCase
             'status' => 'enrolled',
         ]);
 
-        // Find a class in grade 2 for the active school year
-        $class = Classes::whereHas('section.gradeLevel', function ($q) use ($gradeLevel2) {
-            $q->where('id', $gradeLevel2->id);
-        })->where('school_year_id', $activeSchoolYear->id)->first();
-
-        if (! $class) {
-            // Create section and class for grade 2
-            $section = Section::where('grade_level_id', $gradeLevel2->id)->first();
-            if (! $section) {
-                $this->markTestSkipped('No section for Grade 2 found.');
-            }
-
-            $class = Classes::create([
-                'section_id' => $section->id,
-                'school_year_id' => $activeSchoolYear->id,
-                'teacher_id' => $data['teacher']->id,
-                'capacity' => 40,
-            ]);
-        }
+        $class = $this->makeAdvisedClass($data['teacher'], $activeSchoolYear, $gradeLevel2, 'PROM');
 
         // Use the service to create enrollment (this should auto-promote the old profile)
         $service = new StudentProfileService;
@@ -148,23 +196,24 @@ class PanelFeedbackFixesTest extends TestCase
         $teacher = $data['teacher'];
         $activeSchoolYear = $data['schoolYear'];
 
-        $class = Classes::where('school_year_id', $activeSchoolYear->id)
-            ->where('teacher_id', $teacher->id)
-            ->first();
-
-        if (! $class) {
-            $this->markTestSkipped('No class found for this teacher.');
-        }
-
-        $student = $class->students()->first();
-        if (! $student) {
-            $this->markTestSkipped('No students enrolled in teacher class.');
-        }
+        $gradeLevel = $this->ensureGradeLevel(4);
+        $class = $this->makeAdvisedClass($teacher, $activeSchoolYear, $gradeLevel, 'SG1');
+        $subject = $this->makeSubject($gradeLevel, 'SG1');
+        Schedule::create([
+            'class_id' => $class->id,
+            'subject_id' => $subject->id,
+            'teacher_id' => $teacher->id,
+            'day_of_week' => ['monday'],
+            'start_time' => '08:00',
+            'end_time' => '09:00',
+            'room' => 'R1',
+        ]);
+        $student = $this->enrollStudentInClass($class, $activeSchoolYear);
 
         // Create assessment with null max_score
         $assessment = Assessment::create([
             'class_id' => $class->id,
-            'subject_id' => Schedule::where('class_id', $class->id)->value('subject_id') ?? Subject::first()->id,
+            'subject_id' => $subject->id,
             'teacher_id' => $teacher->id,
             'school_year_id' => $activeSchoolYear->id,
             'name' => 'Test Assessment No Max',
@@ -204,22 +253,23 @@ class PanelFeedbackFixesTest extends TestCase
         $teacher = $data['teacher'];
         $activeSchoolYear = $data['schoolYear'];
 
-        $class = Classes::where('school_year_id', $activeSchoolYear->id)
-            ->where('teacher_id', $teacher->id)
-            ->first();
-
-        if (! $class) {
-            $this->markTestSkipped('No class found for this teacher.');
-        }
-
-        $student = $class->students()->first();
-        if (! $student) {
-            $this->markTestSkipped('No students enrolled in teacher class.');
-        }
+        $gradeLevel = $this->ensureGradeLevel(4);
+        $class = $this->makeAdvisedClass($teacher, $activeSchoolYear, $gradeLevel, 'SG2');
+        $subject = $this->makeSubject($gradeLevel, 'SG2');
+        Schedule::create([
+            'class_id' => $class->id,
+            'subject_id' => $subject->id,
+            'teacher_id' => $teacher->id,
+            'day_of_week' => ['monday'],
+            'start_time' => '08:00',
+            'end_time' => '09:00',
+            'room' => 'R1',
+        ]);
+        $student = $this->enrollStudentInClass($class, $activeSchoolYear);
 
         $assessment = Assessment::create([
             'class_id' => $class->id,
-            'subject_id' => Schedule::where('class_id', $class->id)->value('subject_id') ?? Subject::first()->id,
+            'subject_id' => $subject->id,
             'teacher_id' => $teacher->id,
             'school_year_id' => $activeSchoolYear->id,
             'name' => 'Test Assessment Max 10',
@@ -258,35 +308,16 @@ class PanelFeedbackFixesTest extends TestCase
         $data = $this->getBaseTestData();
         $activeSchoolYear = $data['schoolYear'];
 
-        $adminUser = User::where('role_id', 1)->first();
-        if (! $adminUser) {
-            $this->markTestSkipped('No admin user found.');
-        }
+        $adminUser = User::where('role_id', 1)->firstOrFail();
 
-        $gradeLevel = GradeLevel::whereIn('level', [1, 2, 3])->first();
-        if (! $gradeLevel) {
-            $this->markTestSkipped('No grade level 1-3 found.');
-        }
-
-        $class = Classes::whereHas('section.gradeLevel', function ($q) use ($gradeLevel) {
-            $q->where('id', $gradeLevel->id);
-        })->where('school_year_id', $activeSchoolYear->id)->first();
-
-        if (! $class) {
-            $this->markTestSkipped('No Grades 1-3 class found.');
-        }
-
-        $subject = Subject::where('grade_level_id', $gradeLevel->id)->first();
-        if (! $subject) {
-            $this->markTestSkipped('No subject found for this grade level.');
-        }
-
-        $teacher = Teacher::first();
+        $gradeLevel = $this->ensureGradeLevel(2);
+        $class = $this->makeAdvisedClass($data['teacher'], $activeSchoolYear, $gradeLevel, 'G123');
+        $subject = $this->makeSubject($gradeLevel, 'G123');
 
         $response = $this->actingAs($adminUser)->post(route('admin.schedules.store'), [
             'class_id' => $class->id,
             'subject_id' => $subject->id,
-            'teacher_id' => $teacher->id,
+            'teacher_id' => $data['teacher']->id,
             'day_of_week' => ['monday'],
             'start_time' => '08:00',
             'end_time' => '09:00',
@@ -305,43 +336,15 @@ class PanelFeedbackFixesTest extends TestCase
         $data = $this->getBaseTestData();
         $activeSchoolYear = $data['schoolYear'];
 
-        $adminUser = User::where('role_id', 1)->first();
-        if (! $adminUser) {
-            $this->markTestSkipped('No admin user found.');
-        }
+        $adminUser = User::where('role_id', 1)->firstOrFail();
 
-        // Find a teacher who is a block adviser (Grades 1-3)
-        $blockAdviserClass = Classes::where('school_year_id', $activeSchoolYear->id)
-            ->whereNotNull('teacher_id')
-            ->whereHas('section.gradeLevel', function ($q) {
-                $q->whereIn('level', [1, 2, 3]);
-            })
-            ->first();
-
-        if (! $blockAdviserClass) {
-            $this->markTestSkipped('No block adviser class found.');
-        }
-
-        $blockTeacher = Teacher::find($blockAdviserClass->teacher_id);
+        // A block adviser (Grades 1-3) has a full load.
+        [, $blockTeacher] = $this->createTeacherUser();
+        $this->makeAdvisedClass($blockTeacher, $activeSchoolYear, $this->ensureGradeLevel(2), 'BA');
 
         // Try to assign this block adviser to a Grade 4-6 class
-        $upperGradeClass = Classes::where('school_year_id', $activeSchoolYear->id)
-            ->whereHas('section.gradeLevel', function ($q) {
-                $q->whereIn('level', [4, 5, 6]);
-            })
-            ->first();
-
-        if (! $upperGradeClass) {
-            $this->markTestSkipped('No upper grade class found.');
-        }
-
-        $subject = Subject::whereHas('gradeLevel', function ($q) {
-            $q->whereIn('level', [4, 5, 6]);
-        })->first();
-
-        if (! $subject) {
-            $this->markTestSkipped('No upper grade subject found.');
-        }
+        $upperGradeClass = $this->makeAdvisedClass($data['teacher'], $activeSchoolYear, $this->ensureGradeLevel(5), 'UP');
+        $subject = $this->makeSubject($this->ensureGradeLevel(5), 'UP');
 
         $response = $this->actingAs($adminUser)->post(route('admin.schedules.store'), [
             'class_id' => $upperGradeClass->id,
@@ -364,43 +367,21 @@ class PanelFeedbackFixesTest extends TestCase
     {
         $data = $this->getBaseTestData();
         $activeSchoolYear = $data['schoolYear'];
+        $teacher = $data['teacher'];
 
-        // Find a teacher who is adviser for a Grade 4-6 class but not for Grades 1-3
-        $upperGradeAdviserClass = Classes::where('school_year_id', $activeSchoolYear->id)
-            ->whereNotNull('teacher_id')
-            ->whereHas('section.gradeLevel', function ($q) {
-                $q->whereIn('level', [4, 5, 6]);
-            })
-            ->first();
-
-        if (! $upperGradeAdviserClass) {
-            $this->markTestSkipped('No Grade 4-6 advisory class found.');
-        }
-
-        $teacher = Teacher::find($upperGradeAdviserClass->teacher_id);
-
-        // Ensure this teacher is NOT also a block adviser for Grades 1-3
-        $isAlsoBlockAdviser = Classes::where('teacher_id', $teacher->id)
-            ->where('school_year_id', $activeSchoolYear->id)
-            ->whereHas('section.gradeLevel', function ($q) {
-                $q->whereIn('level', [1, 2, 3]);
-            })
-            ->exists();
-
-        if ($isAlsoBlockAdviser) {
-            $this->markTestSkipped('Teacher is also a block adviser; cannot test isolation.');
-        }
-
-        // Ensure teacher has a schedule so the page loads
-        $hasSchedule = Schedule::where('teacher_id', $teacher->id)
-            ->whereHas('class', function ($q) use ($activeSchoolYear) {
-                $q->where('school_year_id', $activeSchoolYear->id);
-            })
-            ->exists();
-
-        if (! $hasSchedule) {
-            $this->markTestSkipped('Teacher has no schedule for the active school year.');
-        }
+        // A Grade 4-6 adviser who is not a block adviser and has a schedule.
+        $gradeLevel = $this->ensureGradeLevel(5);
+        $class = $this->makeAdvisedClass($teacher, $activeSchoolYear, $gradeLevel, 'AD4');
+        $subject = $this->makeSubject($gradeLevel, 'AD4');
+        Schedule::create([
+            'class_id' => $class->id,
+            'subject_id' => $subject->id,
+            'teacher_id' => $teacher->id,
+            'day_of_week' => ['monday'],
+            'start_time' => '08:00',
+            'end_time' => '09:00',
+            'room' => 'R1',
+        ]);
 
         $response = $this->actingAs($teacher->user)->get(route('teacher.attendance.take'));
 
@@ -412,30 +393,21 @@ class PanelFeedbackFixesTest extends TestCase
     {
         $data = $this->getBaseTestData();
         $activeSchoolYear = $data['schoolYear'];
+        $teacher = $data['teacher'];
 
-        // Find a teacher who is adviser for a Grade 1-3 class
-        $blockAdviserClass = Classes::where('school_year_id', $activeSchoolYear->id)
-            ->whereNotNull('teacher_id')
-            ->whereHas('section.gradeLevel', function ($q) {
-                $q->whereIn('level', [1, 2, 3]);
-            })
-            ->first();
-
-        if (! $blockAdviserClass) {
-            $this->markTestSkipped('No Grade 1-3 advisory class found.');
-        }
-
-        $teacher = Teacher::find($blockAdviserClass->teacher_id);
-
-        $hasSchedule = Schedule::where('teacher_id', $teacher->id)
-            ->whereHas('class', function ($q) use ($activeSchoolYear) {
-                $q->where('school_year_id', $activeSchoolYear->id);
-            })
-            ->exists();
-
-        if (! $hasSchedule) {
-            $this->markTestSkipped('Block adviser has no schedule.');
-        }
+        // A Grade 1-3 block adviser with a schedule in their class.
+        $gradeLevel = $this->ensureGradeLevel(2);
+        $class = $this->makeAdvisedClass($teacher, $activeSchoolYear, $gradeLevel, 'AD1');
+        $subject = $this->makeSubject($gradeLevel, 'AD1');
+        Schedule::create([
+            'class_id' => $class->id,
+            'subject_id' => $subject->id,
+            'teacher_id' => $teacher->id,
+            'day_of_week' => ['monday'],
+            'start_time' => '08:00',
+            'end_time' => '09:00',
+            'room' => 'R1',
+        ]);
 
         $response = $this->actingAs($teacher->user)->get(route('teacher.attendance.take'));
 
@@ -470,10 +442,7 @@ class PanelFeedbackFixesTest extends TestCase
             ]);
         }
 
-        $gradeLevel = GradeLevel::where('level', 4)->first() ?? GradeLevel::first();
-        if (! $gradeLevel) {
-            $this->markTestSkipped('No grade level available.');
-        }
+        $gradeLevel = $this->ensureGradeLevel(4);
 
         $section = Section::create([
             'name' => 'OP-ATTR-'.uniqid(),
@@ -534,10 +503,7 @@ class PanelFeedbackFixesTest extends TestCase
         $currentSchoolYear = $data['schoolYear'];
         $teacher = $data['teacher'];
 
-        $highestGradeLevel = GradeLevel::orderBy('level', 'desc')->first();
-        if (! $highestGradeLevel) {
-            $this->markTestSkipped('No grade levels found.');
-        }
+        $highestGradeLevel = $this->ensureGradeLevel(6);
 
         $previousStart = $currentSchoolYear->start_date->copy()->subYear();
         $previousEnd = $currentSchoolYear->start_date->copy()->subDay();
@@ -597,13 +563,22 @@ class PanelFeedbackFixesTest extends TestCase
 
     public function test_attendance_records_default_summary_range_is_last_fourteen_days(): void
     {
-        $teacher = Teacher::whereHas('user')
-            ->whereHas('schedules')
-            ->first();
+        $data = $this->getBaseTestData();
+        $teacher = $data['teacher'];
 
-        if (! $teacher) {
-            $this->markTestSkipped('No teacher with schedule found.');
-        }
+        // The records page needs at least one schedule for the teacher.
+        $gradeLevel = $this->ensureGradeLevel(5);
+        $class = $this->makeAdvisedClass($teacher, $data['schoolYear'], $gradeLevel, 'ARR');
+        $subject = $this->makeSubject($gradeLevel, 'ARR');
+        Schedule::create([
+            'class_id' => $class->id,
+            'subject_id' => $subject->id,
+            'teacher_id' => $teacher->id,
+            'day_of_week' => ['monday'],
+            'start_time' => '08:00',
+            'end_time' => '09:00',
+            'room' => 'R1',
+        ]);
 
         $expectedFrom = now()->subDays(13)->toDateString();
         $expectedTo = now()->toDateString();
@@ -621,15 +596,9 @@ class PanelFeedbackFixesTest extends TestCase
         $activeSchoolYear = $data['schoolYear'];
         $teacher = $data['teacher'];
 
-        $adminUser = User::where('role_id', 1)->first();
-        if (! $adminUser) {
-            $this->markTestSkipped('No admin user found.');
-        }
+        $adminUser = User::where('role_id', 1)->firstOrFail();
 
-        $gradeLevel = GradeLevel::where('level', '>=', 4)->orderBy('level')->first() ?? GradeLevel::first();
-        if (! $gradeLevel) {
-            $this->markTestSkipped('No grade level found.');
-        }
+        $gradeLevel = $this->ensureGradeLevel(4);
 
         $section = Section::create([
             'name' => 'SCH-UPD-'.uniqid(),

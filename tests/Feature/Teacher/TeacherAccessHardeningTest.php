@@ -15,14 +15,11 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class TeacherAccessHardeningTest extends TestCase
 {
-    use DatabaseTransactions;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -284,6 +281,29 @@ class TeacherAccessHardeningTest extends TestCase
         $response->assertOk();
         $response->assertSee('id="noHandledSubjectWarning"', false);
         $response->assertSee('You do not have any handled subjects yet.', false);
+    }
+
+    public function test_class_view_rejects_teacher_without_class_relationship(): void
+    {
+        $suffix = Str::lower(Str::random(8));
+        $schoolYear = $this->createActiveSchoolYear($suffix);
+        $gradeLevel = $this->createGradeLevel($suffix, 5);
+        $section = $this->createSection('ISOLATED', $suffix, $gradeLevel);
+
+        // An unrelated teacher with no advisory or schedule in the class.
+        [$outsiderUser] = $this->createTeacherUser();
+        [, $adviser] = $this->createTeacherUser();
+
+        $class = Classes::create([
+            'section_id' => $section->id,
+            'school_year_id' => $schoolYear->id,
+            'teacher_id' => $adviser->id,
+            'capacity' => 30,
+        ]);
+
+        $response = $this->actingAs($outsiderUser)->get(route('teacher.classes.view', $class));
+
+        $response->assertStatus(403);
     }
 
     public function test_attendance_all_subject_for_grade_4_to_6_adviser_returns_warning_and_uses_resolved_class_id(): void

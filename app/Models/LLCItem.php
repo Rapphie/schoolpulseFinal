@@ -22,6 +22,14 @@ class LLCItem extends Model
         'item_end',
     ];
 
+    protected $casts = [
+        'llc_id' => 'integer',
+        'item_number' => 'integer',
+        'students_wrong' => 'integer',
+        'item_start' => 'integer',
+        'item_end' => 'integer',
+    ];
+
     public function llc(): BelongsTo
     {
         return $this->belongsTo(LLC::class, 'llc_id');

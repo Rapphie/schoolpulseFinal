@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Classes;
 use App\Models\ClassSubjectWeight;
 use App\Models\GradeLevelSubject;
-
 use Illuminate\Support\Facades\Schema;
 
 class AssessmentWeightService

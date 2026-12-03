@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DateRange;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -29,16 +30,24 @@ class SchoolYear extends Model
 
     protected static function booted(): void
     {
-        static::updating(function (SchoolYear $schoolYear) {
-            if ($schoolYear->isDirty('is_active') && $schoolYear->is_active) {
-                static::where('id', '!=', $schoolYear->id)->update(['is_active' => false]);
-            }
-        });
+        // Only one school year may be active. A single hook covers both
+        // creation and activation, and the dirty check avoids issuing a
+        // redundant UPDATE on every unrelated save of an active year.
         static::saving(function (SchoolYear $schoolYear) {
-            if ($schoolYear->is_active) {
-                static::where('id', '!=', $schoolYear->id)->update(['is_active' => false]);
+            if (! $schoolYear->is_active) {
+                return;
             }
+
+            if (! $schoolYear->wasRecentlyCreated && ! $schoolYear->isDirty('is_active')) {
+                return;
+            }
+
+            static::where('id', '!=', $schoolYear->id)->update(['is_active' => false]);
         });
+
+        // Any change to a school year may change which one is "active".
+        static::saved(fn () => static::forgetRealActiveCache());
+        static::deleted(fn () => static::forgetRealActiveCache());
     }
 
     public function quarters(): HasMany
@@ -96,8 +105,21 @@ class SchoolYear extends Model
         return static::getRealActive();
     }
 
+    /**
+     * Request-scoped cache for the resolved active year.
+     *
+     * Rendering a list of student profiles used to re-resolve the active
+     * year (2-3 queries each) once per row; this memo makes it one lookup.
+     * Any school-year/quarter write clears it via the model events below.
+     */
+    private static ?self $realActiveCache = null;
+
     public static function getRealActive(): ?self
     {
+        if (self::$realActiveCache !== null) {
+            return self::$realActiveCache;
+        }
+
         $manualActiveQuarter = SchoolYearQuarter::query()
             ->where('is_manually_set_active', true)
             ->orderByDesc('updated_at')
@@ -107,7 +129,7 @@ class SchoolYear extends Model
         if ($manualActiveQuarter) {
             static::resolveManualQuarterActivationConflicts($manualActiveQuarter);
 
-            return static::query()->find($manualActiveQuarter->school_year_id);
+            return self::$realActiveCache = static::query()->find($manualActiveQuarter->school_year_id);
         }
 
         $activeYears = static::query()
@@ -120,10 +142,18 @@ class SchoolYear extends Model
             $activeYear = $activeYears->first();
             static::query()->where('id', '!=', $activeYear->id)->update(['is_active' => false]);
 
-            return $activeYear;
+            return self::$realActiveCache = $activeYear;
         }
 
-        return $activeYears->first();
+        return self::$realActiveCache = $activeYears->first();
+    }
+
+    /**
+     * Forget the memoized active year (called automatically on writes).
+     */
+    public static function forgetRealActiveCache(): void
+    {
+        self::$realActiveCache = null;
     }
 
     public function scopeActive(Builder $query): Builder
@@ -133,10 +163,14 @@ class SchoolYear extends Model
             return $query->whereKey($viewSchoolYearId);
         }
 
-        return $query->where('is_active', true)
-            ->orWhereHas('quarters', function ($q) {
-                $q->where('is_manually_set_active', true);
-            });
+        // Grouped so the OR can never escape conditions added by the caller
+        // (an ungrouped OR here would silently widen every chained query).
+        return $query->where(function (Builder $query) {
+            $query->where('is_active', true)
+                ->orWhereHas('quarters', function ($quarterQuery) {
+                    $quarterQuery->where('is_manually_set_active', true);
+                });
+        })->orderByDesc('updated_at')->orderByDesc('id');
     }
 
     public static function setAdminViewSchoolYear(int $schoolYearId): void
@@ -186,25 +220,9 @@ class SchoolYear extends Model
 
     public static function findOverlapping($startDate, $endDate, ?int $excludeId = null): ?self
     {
-        $start = Carbon::parse($startDate);
-        $end = Carbon::parse($endDate);
-
         return static::query()
             ->when($excludeId, fn ($q) => $q->where('id', '!=', $excludeId))
-            ->where(function ($query) use ($start, $end) {
-                $query->where(function ($q) use ($start) {
-                    $q->where('start_date', '<=', $start)
-                        ->where('end_date', '>=', $start);
-                })
-                    ->orWhere(function ($q) use ($end) {
-                        $q->where('start_date', '<=', $end)
-                            ->where('end_date', '>=', $end);
-                    })
-                    ->orWhere(function ($q) use ($start, $end) {
-                        $q->where('start_date', '>=', $start)
-                            ->where('end_date', '<=', $end);
-                    });
-            })
+            ->tap(fn (Builder $query) => DateRange::whereOverlaps($query, 'start_date', 'end_date', Carbon::parse($startDate), Carbon::parse($endDate)))
             ->first();
     }
 

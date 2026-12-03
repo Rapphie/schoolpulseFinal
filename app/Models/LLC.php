@@ -25,10 +25,15 @@ class LLC extends Model
         'total_items',
     ];
 
-    public function class(): BelongsTo
-    {
-        return $this->belongsTo(Classes::class);
-    }
+    protected $casts = [
+        'subject_id' => 'integer',
+        'section_id' => 'integer',
+        'teacher_id' => 'integer',
+        'school_year_id' => 'integer',
+        'quarter' => 'integer',
+        'total_students' => 'integer',
+        'total_items' => 'integer',
+    ];
 
     public function section(): BelongsTo
     {

@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\GradeEvaluation;
+
 /**
  * Grade Service for handling DepEd transmutation and grade calculations.
  *
@@ -146,11 +148,7 @@ class GradeService
      */
     public static function getRemarks(?float $finalGrade): string
     {
-        if ($finalGrade === null) {
-            return '';
-        }
-
-        return $finalGrade >= 75 ? 'Passed' : 'Failed';
+        return GradeEvaluation::remark($finalGrade);
     }
 
     /**

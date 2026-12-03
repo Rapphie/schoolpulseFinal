@@ -63,9 +63,10 @@
                     <h5 class="mb-0">Students</h5>
                     <div class="d-flex">
 
-                        <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addStudentModal">
+                        <a class="btn btn-sm btn-primary"
+                            href="{{ route('admin.enrollment.create', $class) }}">
                             <i class="fas fa-plus"></i> Add Student
-                        </button>
+                        </a>
                     </div>
                 </div>
                 <div class="card-body">
@@ -166,7 +167,7 @@
                                         <div>
                                             <strong>{{ $schedule->subject->name }}</strong><br>
                                             <small class="text-muted">
-                                                {{ $schedule->day }} • {{ $schedule->start_time }} -
+                                                {{ $schedule->day }} â€¢ {{ $schedule->start_time }} -
                                                 {{ $schedule->end_time }}
                                             </small>
                                         </div>
@@ -185,115 +186,6 @@
         </div>
     </div>
 
-    <!-- Add Student Modal -->
-    <div class="modal fade" id="addStudentModal" tabindex="-1" role="dialog" aria-labelledby="addStudentModalLabel"
-        aria-hidden="true">
-        <div class="modal-dialog modal-lg" role="document">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="addStudentModalLabel">Add Student to Section</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-
-                </div>
-                <form action="{{ route('admin.sections.students.store', $section) }}" method="POST">
-                    @csrf
-                    <div class="modal-body">
-                        @if (session('success'))
-                            <div class="alert alert-success">{{ session('success') }}</div>
-                        @endif
-                        @if (session('error'))
-                            <div class="alert alert-danger">{{ session('error') }}</div>
-                        @endif
-                        @if ($errors->any())
-                            <div class="alert alert-danger">
-                                <ul class="mb-0">
-                                    @foreach ($errors->all() as $error)
-                                        <li>{{ $error }}</li>
-                                    @endforeach
-                                </ul>
-                            </div>
-                        @endif
-                        <h6>Student Information</h6>
-                        <div class="form-group mb-2">
-                            <label for="student_id">Student ID <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="student_id" name="student_id" required>
-                        </div>
-                        <div class="form-group mb-2">
-                            <label for="first_name">First Name <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="first_name" name="first_name" required>
-                        </div>
-                        <div class="form-group mb-2">
-                            <label for="last_name">Last Name <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="last_name" name="last_name" required>
-                        </div>
-                        <div class="form-group mb-2">
-                            <label for="birthdate">Birthdate <span class="text-danger">*</span></label>
-                            <input type="date" class="form-control" id="birthdate" name="birthdate" required>
-                        </div>
-                        <div class="form-group mb-2">
-                            <label for="gender">Gender <span class="text-danger">*</span></label>
-                            <select class="form-control" id="gender" name="gender" required>
-                                <option value="">Select Gender</option>
-                                <option value="male">Male</option>
-                                <option value="female">Female</option>
-                            </select>
-                        </div>
-                        <div class="form-group mb-2">
-                            <label for="status">Status <span class="text-danger">*</span></label>
-                            <select class="form-control" id="status" name="status" required>
-                                <option value="active">Active</option>
-                                <option value="inactive">Inactive</option>
-                                <option value="alumni">Alumni</option>
-                                <option value="transferee">Transferee</option>
-                            </select>
-                        </div>
-                        <div class="form-group mb-2">
-                            <label for="enrollment_date">Enrollment Date <span class="text-danger">*</span></label>
-                            <input type="date" class="form-control" id="enrollment_date" name="enrollment_date"
-                                required>
-                        </div>
-                        <hr>
-                        <h6>Guardian Information</h6>
-                        <div class="form-group mb-2">
-                            <label for="guardian_first_name">First Name <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="guardian_first_name"
-                                name="guardian_first_name" required>
-                        </div>
-                        <div class="form-group mb-2">
-                            <label for="guardian_last_name">Last Name <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control" id="guardian_last_name" name="guardian_last_name"
-                                required>
-                        </div>
-                        <div class="form-group mb-2">
-                            <label for="guardian_email">Email</label>
-                            <input type="email" class="form-control" id="guardian_email" name="guardian_email"
-                                >
-                        </div>
-                        <div class="form-group mb-2">
-                            <label for="guardian_phone">Contact Number</label>
-                            <input type="text" class="form-control" id="guardian_phone" name="guardian_phone"
-                                >
-                        </div>
-                        <div class="form-group mb-2">
-                            <label for="guardian_relationship">Relationship <span class="text-danger">*</span></label>
-                            <select class="form-control" id="guardian_relationship" name="guardian_relationship"
-                                required>
-                                <option value="">Select Relationship</option>
-                                <option value="parent">Parent</option>
-                                <option value="sibling">Sibling</option>
-                                <option value="relative">Relative</option>
-                                <option value="guardian">Guardian</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary">Add Student</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
     <div class="modal fade" id="importClassRecordModal" tabindex="-1" role="dialog"
         aria-labelledby="importClassRecordModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg" role="document">
@@ -333,11 +225,11 @@
 @endsection
 
 @push('styles')
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <link href="{{ asset('css/vendor/select2/select2.min.css') }}" rel="stylesheet" />
 @endpush
 
 @push('scripts')
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script src="{{ asset('js/vendor/select2/select2.min.js') }}"></script>
     <script>
         $(document).ready(function() {
             $('.select2').select2({

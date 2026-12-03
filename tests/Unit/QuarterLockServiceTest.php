@@ -5,13 +5,11 @@ namespace Tests\Unit;
 use App\Models\SchoolYear;
 use App\Models\SchoolYearQuarter;
 use App\Services\QuarterLockService;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class QuarterLockServiceTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private QuarterLockService $service;
 
     private SchoolYear $schoolYear;
@@ -29,52 +27,43 @@ class QuarterLockServiceTest extends TestCase
 
         $this->schoolYear = SchoolYear::create([
             'name' => '2026-2027-locktest',
-            'start_date' => '2026-01-01',
-            'end_date' => '2027-03-31',
+            'start_date' => Carbon::today()->subDays(90)->toDateString(),
+            'end_date' => Carbon::today()->addDays(90)->toDateString(),
             'is_active' => true,
         ]);
     }
 
+    /**
+     * Quarter date windows are anchored to today so the suite never
+     * becomes time-bombed: Q1 has ended, Q2 is current, Q3 and Q4 are
+     * in the future, no matter when the tests run.
+     *
+     * @return array<int, SchoolYearQuarter> Quarters keyed by quarter number.
+     */
     private function createAllQuarters(): array
     {
-        return [
-            SchoolYearQuarter::create([
-                'school_year_id' => $this->schoolYear->id,
-                'quarter' => 1,
-                'name' => 'First Quarter',
-                'start_date' => '2026-01-01',
-                'end_date' => '2026-03-31',
-                'is_locked' => null,
-                'is_manually_set_active' => false,
-            ]),
-            SchoolYearQuarter::create([
-                'school_year_id' => $this->schoolYear->id,
-                'quarter' => 2,
-                'name' => 'Second Quarter',
-                'start_date' => '2026-04-01',
-                'end_date' => '2026-06-30',
-                'is_locked' => null,
-                'is_manually_set_active' => false,
-            ]),
-            SchoolYearQuarter::create([
-                'school_year_id' => $this->schoolYear->id,
-                'quarter' => 3,
-                'name' => 'Third Quarter',
-                'start_date' => '2026-07-01',
-                'end_date' => '2026-09-30',
-                'is_locked' => null,
-                'is_manually_set_active' => false,
-            ]),
-            SchoolYearQuarter::create([
-                'school_year_id' => $this->schoolYear->id,
-                'quarter' => 4,
-                'name' => 'Fourth Quarter',
-                'start_date' => '2026-10-01',
-                'end_date' => '2027-03-31',
-                'is_locked' => null,
-                'is_manually_set_active' => false,
-            ]),
+        $windows = [
+            1 => [Carbon::today()->subDays(90), Carbon::today()->subDays(61)],
+            2 => [Carbon::today()->subDays(60), Carbon::today()->addDays(30)],
+            3 => [Carbon::today()->addDays(31), Carbon::today()->addDays(60)],
+            4 => [Carbon::today()->addDays(61), Carbon::today()->addDays(90)],
         ];
+
+        $quarters = [];
+
+        foreach ($windows as $number => [$start, $end]) {
+            $quarters[] = SchoolYearQuarter::create([
+                'school_year_id' => $this->schoolYear->id,
+                'quarter' => $number,
+                'name' => SchoolYearQuarter::QUARTER_NAMES[$number],
+                'start_date' => $start->toDateString(),
+                'end_date' => $end->toDateString(),
+                'is_locked' => null,
+                'is_manually_set_active' => false,
+            ]);
+        }
+
+        return $quarters;
     }
 
     public function test_null_is_locked_auto_locks_past_quarters(): void
@@ -176,8 +165,8 @@ class QuarterLockServiceTest extends TestCase
             'school_year_id' => $this->schoolYear->id,
             'quarter' => 1,
             'name' => 'First Quarter',
-            'start_date' => '2026-01-01',
-            'end_date' => '2026-03-31',
+            'start_date' => Carbon::today()->subDays(90)->toDateString(),
+            'end_date' => Carbon::today()->subDays(61)->toDateString(),
         ]);
 
         $this->assertNull($quarter->fresh()->is_locked);

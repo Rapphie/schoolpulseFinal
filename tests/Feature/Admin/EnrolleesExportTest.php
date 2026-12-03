@@ -12,13 +12,10 @@ use App\Models\Section;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class EnrolleesExportTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private User $admin;
 
     protected function setUp(): void

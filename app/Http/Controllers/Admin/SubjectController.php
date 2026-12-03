@@ -129,11 +129,4 @@ class SubjectController extends Controller
 
         return response()->json($subjects);
     }
-
-    public function getCatalogSubjects()
-    {
-        $subjects = Subject::query()->orderBy('name')->get();
-
-        return response()->json($subjects);
-    }
 }

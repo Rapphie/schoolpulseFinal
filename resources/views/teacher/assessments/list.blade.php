@@ -3,10 +3,6 @@
 @section('title', 'My Classes')
 
 
-@push('styles')
-    <link rel="stylesheet" href="https://cdn.datatables.net/2.3.2/css/dataTables.dataTables.css" />
-@endpush
-
 @section('content')
     <div class="container-fluid">
         <nav aria-label="breadcrumb">
@@ -138,10 +134,8 @@
 @endsection
 
 @push('scripts')
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-
-    <script src="https://cdn.datatables.net/2.3.2/js/dataTables.js"></script>
-
+    {{-- jQuery + DataTables (Bootstrap 5 integration) load globally from
+         the base layout; no CDN copies needed here. --}}
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             let table = $('#classTable').DataTable({

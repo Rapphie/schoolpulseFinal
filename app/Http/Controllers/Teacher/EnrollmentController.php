@@ -5,30 +5,35 @@ namespace App\Http\Controllers\Teacher;
 use App\Exports\EnrolleesExport;
 use App\Exports\TeacherEnrolleesReport;
 use App\Http\Controllers\Controller;
-use App\Models\Attendance;
 use App\Models\Classes;
 use App\Models\Enrollment;
 use App\Models\Grade;
 use App\Models\GradeLevel;
 use App\Models\Guardian;
 use App\Models\SchoolYear;
-use App\Models\Section;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\Enrollment\EnrollmentPageDataService;
+use App\Services\StudentEnrollmentService;
 use App\Services\StudentProfileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
 class EnrollmentController extends Controller
 {
-    public function getEnrollmentsByClass(Classes $class)
+    public function __construct(
+        private StudentEnrollmentService $studentEnrollment,
+        private EnrollmentPageDataService $enrollmentPageData
+    ) {}
+
+    public function getEnrollmentsByClass(Request $request, Classes $class)
     {
+        abort_unless($request->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
+
         $enrollments = Enrollment::where('class_id', $class->id)->with('student')->get();
 
         return view('teacher.enrollment.partials.enrollment-table', compact('enrollments', 'class'));
@@ -36,6 +41,8 @@ class EnrollmentController extends Controller
 
     public function export(Request $request, Classes $class)
     {
+        abort_unless($request->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
+
         $activeSchoolYear = SchoolYear::where('is_active', true)->first();
         $schoolYear = $activeSchoolYear ? $activeSchoolYear->name : 'current';
 
@@ -193,7 +200,13 @@ class EnrollmentController extends Controller
                 ->whereHas('profiles', function ($query) use ($currentSchoolYear) {
                     $query->where('school_year_id', $currentSchoolYear->id);
                 })
-                ->with(['profiles.gradeLevel', 'profiles.schoolYear', 'guardian.user'])
+                ->with([
+                    'profiles.gradeLevel',
+                    'profiles.schoolYear',
+                    'guardian.user',
+                    'enrollments.class.section.gradeLevel',
+                    'enrollments.schoolYear',
+                ])
                 ->get();
 
             // Merge all three collections and remove duplicates
@@ -246,34 +259,20 @@ class EnrollmentController extends Controller
             'guardianSearchRoute' => $this->getEnrollmentRouteName('guardianSearch'),
             'isEnrollmentReadOnly' => $isEnrollmentReadOnly,
             'enrollmentOwnerLabel' => 'My Enrollments',
-        ]);
-    }
-
-    public function create()
-    {
-        $currentSchoolYear = SchoolYear::where('is_active', true)->first();
-
-        // Get the school year that ended immediately before the current school year started
-        $previousSchoolYear = $currentSchoolYear
-            ? SchoolYear::where('id', '!=', $currentSchoolYear->id)
-                ->where('end_date', '<', $currentSchoolYear->start_date)
-                ->orderBy('end_date', 'desc')
-                ->first()
-            : null;
-
-        if (! $previousSchoolYear || ! $currentSchoolYear) {
-            return redirect()->back()->with('error', 'Previous or current school year not found.');
-        }
-
-        $studentsToEnroll = Student::whereDoesntHave('enrollments', function ($query) use ($currentSchoolYear) {
-            $query->where('school_year_id', $currentSchoolYear->id);
-        })->whereHas('enrollments', function ($query) use ($previousSchoolYear) {
-            $query->where('school_year_id', $previousSchoolYear->id);
-        })->get();
-
-        return view('teacher.enrollment.create', [
-            'students' => $studentsToEnroll,
-            'currentSchoolYear' => $currentSchoolYear,
+            // Payload consumed by resources/js/pages/enrollment/index.js.
+            'pageData' => [
+                'allStudents' => $this->enrollmentPageData->studentsPayload(
+                    $studentsToEnroll,
+                    $activeSchoolYear?->id
+                ),
+                'allClasses' => $this->enrollmentPageData->classesPayload($classes),
+                'isEnrollmentReadOnly' => (bool) $isEnrollmentReadOnly,
+                'currentTeacherId' => $teacher?->id,
+                'guardianSearchUrl' => route($this->getEnrollmentRouteName('guardianSearch')),
+                'previousSchoolYearId' => $previousSchoolYear?->id,
+                'storeUrl' => route($this->getEnrollmentRouteName('store')),
+                'storePastStudentUrl' => route($this->getEnrollmentRouteName('storePastStudent')),
+            ],
         ]);
     }
 
@@ -330,134 +329,26 @@ class EnrollmentController extends Controller
         }
 
         try {
-            $plainPassword = '12345678';
-            $guardianUser = null;
-            $guardianUserWasCreated = false;
-            $connectedStudentName = null;
-            $guardianEmail = $validated['guardian_email'] ?? null;
-
-            if ($useExistingGuardian && empty($validated['guardian_id'])) {
-                return redirect()
-                    ->back()
-                    ->withInput()
-                    ->withErrors([
-                        'guardian_email' => 'Select an existing guardian from the dropdown first.',
-                    ]);
-            }
-
-            if (! $useExistingGuardian && ! empty($guardianEmail)) {
-                $existingGuardianUser = User::query()
-                    ->where('email', $guardianEmail)
-                    ->with('guardian')
-                    ->first();
-
-                if ($existingGuardianUser) {
-                    return redirect()
-                        ->back()
-                        ->withInput()
-                        ->withErrors([
-                            'guardian_email' => 'Guardian email already exists. Enable "Use Existing Guardian", select from dropdown, then continue.',
-                        ]);
-                }
-            }
-
-            DB::transaction(function () use (
+            $outcome = $this->studentEnrollment->enrollNewStudent(
                 $validated,
-                $plainPassword,
-                $resolvedClass,
-                $enrollmentStatus,
-                $enrollmentTeacherId,
-                $useExistingGuardian,
-                &$guardianUser,
-                &$guardianUserWasCreated,
-                &$connectedStudentName
-            ) {
-                if ($useExistingGuardian) {
-                    $guardian = Guardian::query()
-                        ->with([
-                            'user',
-                            'students:id,guardian_id,first_name,last_name',
-                        ])
-                        ->findOrFail((int) $validated['guardian_id']);
-
-                    $guardianUser = $guardian->user;
-                    if (! $guardianUser) {
-                        throw new \RuntimeException('Guardian account is incomplete. Missing user profile.');
-                    }
-
-                    $connectedStudent = $guardian->students->first();
-                    if ($connectedStudent) {
-                        $connectedStudentName = trim($connectedStudent->first_name.' '.$connectedStudent->last_name);
-                    }
-
-                    $guardianUser->update([
-                        'first_name' => $validated['guardian_first_name'],
-                        'last_name' => $validated['guardian_last_name'],
-                    ]);
-
-                    $guardian->update([
-                        'phone' => $validated['guardian_phone'] ?? $guardian->phone,
-                        'relationship' => $validated['guardian_relationship'],
-                    ]);
-                } else {
-                    $guardianUser = User::create([
-                        'first_name' => $validated['guardian_first_name'],
-                        'last_name' => $validated['guardian_last_name'],
-                        'email' => $validated['guardian_email'] ?? null,
-                        'password' => Hash::make($plainPassword),
-                        'role_id' => 3,
-                    ]);
-                    $guardianUserWasCreated = true;
-
-                    $guardian = Guardian::create([
-                        'user_id' => $guardianUser->id,
-                        'phone' => $validated['guardian_phone'] ?? null,
-                        'relationship' => $validated['guardian_relationship'],
+                function (Guardian $guardian, Student $student) use ($resolvedClass, $enrollmentTeacherId, $enrollmentStatus) {
+                    (new StudentProfileService)->createEnrollmentWithProfile([
+                        'student_id' => $student->id,
+                        'class_id' => $resolvedClass->id,
+                        'school_year_id' => $resolvedClass->school_year_id,
+                        'teacher_id' => $enrollmentTeacherId,
+                        'enrolled_by_user_id' => Auth::id(),
+                        'status' => $enrollmentStatus,
                     ]);
                 }
-
-                // 5. Create the Student Record, linked to the Guardian
-                $student = Student::create([
-                    'lrn' => $validated['lrn'] ?? null,
-                    'student_id' => Student::generateStudentId(),
-                    'first_name' => $validated['first_name'],
-                    'last_name' => $validated['last_name'],
-                    'gender' => $validated['gender'],
-                    'birthdate' => $validated['birthdate'],
-                    'address' => $validated['address'],
-                    'distance_km' => $validated['distance_km'] ?? null,
-                    'transportation' => $validated['transportation'] ?? null,
-                    'family_income' => $validated['family_income'] ?? null,
-                    'guardian_id' => $guardian->id,
-                ]);
-
-                // 6. Create the final Enrollment Record, linking the Student to the Class
-                $profileService = new StudentProfileService;
-                $profileService->createEnrollmentWithProfile([
-                    'student_id' => $student->id,
-                    'class_id' => $resolvedClass->id,
-                    'school_year_id' => $resolvedClass->school_year_id,
-                    'teacher_id' => $enrollmentTeacherId,
-                    'enrolled_by_user_id' => Auth::id(),
-                    'status' => $enrollmentStatus,
-                ]);
-            });
-
-            if ($guardianUser && $guardianUserWasCreated && ! empty($guardianUser->email)) {
-                Mail::to($guardianUser->email)->queue(new \App\Mail\WelcomeEmail($guardianUser, $plainPassword));
-            }
+            );
 
             $statusLabel = $enrollmentStatus === 'transferred' ? ' (Transferee)' : '';
-            $successMessage = 'Student enrolled successfully'.$statusLabel.'.';
-            if ($useExistingGuardian) {
-                if ($connectedStudentName) {
-                    $successMessage .= " Connected to student {$connectedStudentName}; existing credentials were used.";
-                } else {
-                    $successMessage .= ' Existing guardian credentials were used.';
-                }
-            }
+            $successMessage = 'Student enrolled successfully'.$statusLabel.'.'.$outcome->guardianReuseSuffix();
 
             return redirect()->back()->with('success', $successMessage);
+        } catch (ValidationException $exception) {
+            return redirect()->back()->withErrors($exception->validator)->withInput();
         } catch (\Throwable $th) {
             return redirect()->back()->withInput()->with('error', 'Error student enrolment failed.'.$th->getMessage());
         }
@@ -673,275 +564,6 @@ class EnrollmentController extends Controller
         }
     }
 
-    /**
-     * Update an existing student's details (and guardian) from class view modal.
-     */
-    public function updateStudent(Request $request, Student $student)
-    {
-        $guardian = $student->guardian; // may be null
-        $guardianUser = $guardian?->user;
-
-        $validated = $request->validate([
-            // Student fields
-            'lrn' => 'nullable|string|max:12|unique:students,lrn,'.$student->id,
-            'first_name' => 'required|string|max:255',
-            'last_name' => 'required|string|max:255',
-            'gender' => 'required|in:male,female',
-            'birthdate' => 'required|date',
-            'address' => 'nullable|string',
-            // ML Feature fields
-            'distance_km' => 'nullable|numeric|min:0|max:100',
-            'transportation' => 'nullable|string|max:50',
-            'family_income' => 'nullable|string|in:Low,Medium,High',
-
-            // Guardian fields
-            'guardian_first_name' => 'required|string|max:255',
-            'guardian_last_name' => 'required|string|max:255',
-            'guardian_email' => 'nullable|email|max:255'.($guardianUser ? '|unique:users,email,'.$guardianUser->id : '|unique:users,email'),
-            'guardian_phone' => 'nullable|string|max:20',
-            'guardian_relationship' => 'required|in:parent,sibling,relative,guardian',
-        ]);
-
-        try {
-            DB::transaction(function () use ($validated, $student, $guardian, $guardianUser) {
-                // Update guardian user (create if missing)
-                if ($guardianUser) {
-                    $guardianUser->update([
-                        'first_name' => $validated['guardian_first_name'],
-                        'last_name' => $validated['guardian_last_name'],
-                        'email' => array_key_exists('guardian_email', $validated) ? $validated['guardian_email'] : $guardianUser->email,
-                    ]);
-                } else {
-                    $guardianUser = User::create([
-                        'first_name' => $validated['guardian_first_name'],
-                        'last_name' => $validated['guardian_last_name'],
-                        'email' => $validated['guardian_email'] ?? null,
-                        'password' => Hash::make(12345678),
-                        'role_id' => 3,
-                    ]);
-                }
-
-                if ($guardian) {
-                    $guardian->update([
-                        'phone' => array_key_exists('guardian_phone', $validated) ? $validated['guardian_phone'] : $guardian->phone,
-                        'relationship' => $validated['guardian_relationship'],
-                    ]);
-                } else {
-                    $guardian = Guardian::create([
-                        'user_id' => $guardianUser->id,
-                        'phone' => $validated['guardian_phone'] ?? null,
-                        'relationship' => $validated['guardian_relationship'],
-                    ]);
-                }
-
-                $student->update([
-                    'lrn' => $validated['lrn'] ?? $student->lrn,
-                    'first_name' => $validated['first_name'],
-                    'last_name' => $validated['last_name'],
-                    'gender' => $validated['gender'],
-                    'birthdate' => $validated['birthdate'],
-                    'address' => $validated['address'] ?? $student->address,
-                    'distance_km' => $validated['distance_km'] ?? $student->distance_km,
-                    'transportation' => $validated['transportation'] ?? $student->transportation,
-                    'family_income' => $validated['family_income'] ?? $student->family_income,
-                    'guardian_id' => $guardian->id,
-                ]);
-            });
-        } catch (\Throwable $e) {
-            return back()->with('error', 'Failed to update student: '.$e->getMessage());
-        }
-
-        return back()->with('success', 'Student updated successfully.');
-    }
-
-    public function storeStudentByAdviser(Request $request, Classes $class)
-    {
-        // 1. Validate all the fields from the "Enroll New Student" modal
-        // dd($request->all(), $class->section->name);
-        $validated = $request->validate([
-            // Student fields
-            'lrn' => 'nullable|string|max:12|unique:students,lrn',
-            'first_name' => 'required|string|max:255',
-            'last_name' => 'required|string|max:255',
-            'gender' => 'required|in:male,female',
-            'birthdate' => 'required|date',
-            'address' => 'nullable|string',
-            // ML Feature fields
-            'distance_km' => 'nullable|numeric|min:0|max:100',
-            'transportation' => 'nullable|string|max:50',
-            'family_income' => 'nullable|string|in:Low,Medium,High',
-            'use_existing_guardian' => 'nullable|boolean',
-            'guardian_id' => 'nullable|exists:guardians,id',
-
-            // Guardian fields
-            'guardian_first_name' => 'required|string|max:255',
-            'guardian_last_name' => 'required|string|max:255',
-            'guardian_email' => 'nullable|email|max:255',
-            'guardian_phone' => 'nullable|string|max:20',
-            'guardian_relationship' => 'required|in:parent,sibling,relative,guardian',
-        ]);
-        $useExistingGuardian = (bool) ($validated['use_existing_guardian'] ?? false);
-
-        try {
-            // Optional: Check class capacity before proceeding
-            if ($class->enrollments()->count() >= $class->capacity) {
-                return back()->with('error', 'This class has reached its full capacity.');
-            }
-
-            // Ensure the adviser is enrolling into a class for the active school year
-            $currentSchoolYear = SchoolYear::where('is_active', true)->first();
-            if (! $currentSchoolYear) {
-                return back()->with('error', 'No active school year found.');
-            }
-
-            if ($class->school_year_id !== $currentSchoolYear->id) {
-                Log::warning('Adviser attempted to enroll student into class not in active school year', [
-                    'class_id' => $class->id,
-                    'class_school_year_id' => $class->school_year_id,
-                    'active_school_year_id' => $currentSchoolYear->id,
-                    'validated' => $validated,
-                ]);
-
-                return back()->with('error', 'Selected class is not in the active school year.');
-            }
-
-            if ($useExistingGuardian && empty($validated['guardian_id'])) {
-                return back()
-                    ->withInput()
-                    ->withErrors([
-                        'guardian_email' => 'Select an existing guardian from the dropdown first.',
-                    ]);
-            }
-
-            $guardianEmail = $validated['guardian_email'] ?? null;
-
-            if (! $useExistingGuardian && ! empty($guardianEmail)) {
-                $existingGuardianUser = User::query()
-                    ->where('email', $guardianEmail)
-                    ->with('guardian')
-                    ->first();
-
-                if ($existingGuardianUser) {
-                    return back()
-                        ->withInput()
-                        ->withErrors([
-                            'guardian_email' => 'Guardian email already exists. Enable "Use Existing Guardian", select from dropdown, then continue.',
-                        ]);
-                }
-            }
-
-            $plainPassword = '12345678';
-            $guardianUser = null;
-            $guardianUserWasCreated = false;
-            $connectedStudentName = null;
-
-            // 2. Use a database transaction for safety.
-            // This ensures all records are created successfully, or none are.
-            DB::transaction(function () use (
-                $validated,
-                $class,
-                $plainPassword,
-                $useExistingGuardian,
-                &$guardianUser,
-                &$guardianUserWasCreated,
-                &$connectedStudentName
-            ) {
-                if ($useExistingGuardian) {
-                    $guardian = Guardian::query()
-                        ->with([
-                            'user',
-                            'students:id,guardian_id,first_name,last_name',
-                        ])
-                        ->findOrFail((int) $validated['guardian_id']);
-
-                    $guardianUser = $guardian->user;
-                    if (! $guardianUser) {
-                        throw new \RuntimeException('Guardian account is incomplete. Missing user profile.');
-                    }
-
-                    $connectedStudent = $guardian->students->first();
-                    if ($connectedStudent) {
-                        $connectedStudentName = trim($connectedStudent->first_name.' '.$connectedStudent->last_name);
-                    }
-
-                    $guardianUser->update([
-                        'first_name' => $validated['guardian_first_name'],
-                        'last_name' => $validated['guardian_last_name'],
-                    ]);
-
-                    $guardian->update([
-                        'phone' => $validated['guardian_phone'] ?? $guardian->phone,
-                        'relationship' => $validated['guardian_relationship'],
-                    ]);
-                } else {
-                    $guardianUser = User::create([
-                        'first_name' => $validated['guardian_first_name'],
-                        'last_name' => $validated['guardian_last_name'],
-                        'email' => $validated['guardian_email'] ?? null,
-                        'password' => Hash::make($plainPassword),
-                        'role_id' => 3,
-                    ]);
-                    $guardianUserWasCreated = true;
-
-                    $guardian = Guardian::create([
-                        'user_id' => $guardianUser->id,
-                        'phone' => $validated['guardian_phone'] ?? null,
-                        'relationship' => $validated['guardian_relationship'],
-                    ]);
-                }
-
-                // 5. Create the Student Record, linked to the Guardian
-                $student = Student::create([
-                    'student_id' => Student::generateStudentId(),
-                    'lrn' => $validated['lrn'] ?? null,
-                    'first_name' => $validated['first_name'],
-                    'last_name' => $validated['last_name'],
-                    'gender' => $validated['gender'],
-                    'birthdate' => $validated['birthdate'],
-                    'address' => $validated['address'],
-                    'distance_km' => $validated['distance_km'] ?? null,
-                    'transportation' => $validated['transportation'] ?? null,
-                    'family_income' => $validated['family_income'] ?? null,
-                    'guardian_id' => $guardian->id,
-                ]);
-
-                // 6. Create the final Enrollment Record, linking the Student to the Class
-                $profileService = new StudentProfileService;
-                $profileService->createEnrollmentWithProfile([
-                    'student_id' => $student->id,
-                    'class_id' => $class->id,
-                    'school_year_id' => $class->school_year_id,
-                    'teacher_id' => Auth::user()->teacher->id,
-                    'enrolled_by_user_id' => Auth::id(),
-                    'status' => 'enrolled',
-                ]);
-            });
-
-            if ($guardianUser && $guardianUserWasCreated && ! empty($guardianUser->email)) {
-                Mail::to($guardianUser->email)->queue(new \App\Mail\WelcomeEmail($guardianUser, $plainPassword));
-            }
-
-            $successMessage = 'Student enrolled successfully.';
-            if ($useExistingGuardian) {
-                if ($connectedStudentName) {
-                    $successMessage .= " Connected to student {$connectedStudentName}; existing credentials were used.";
-                } else {
-                    $successMessage .= ' Existing guardian credentials were used.';
-                }
-            }
-
-            return redirect()->back()->with('success', $successMessage);
-        } catch (\Throwable $th) {
-            return redirect()->back()->with('error', 'Error student enrolment failed.'.$th->getMessage());
-        }
-    }
-
-    public function enrollment()
-    {
-
-        return view('teacher.enrollment.index');
-    }
-
     public function exportAll()
     {
         if ($this->isAdminEnrollmentContext()) {
@@ -1037,73 +659,5 @@ class EnrollmentController extends Controller
             ->route('admin.enrollment.index', ['school_year_id' => $schoolYearId])
             ->withInput()
             ->with('error', 'Enrollment is view-only for non-active school years. Select the current active school year to enroll.');
-    }
-
-    /**
-     * Show a student's profile page for teachers (similar to admin view with Grade Level History).
-     */
-    public function showStudent(Student $student)
-    {
-        $student->load([
-            'guardian.user',
-            'enrollments.schoolYear',
-            'enrollments.class.section.gradeLevel',
-            'enrollments.class.teacher.user',
-            'profiles.schoolYear',
-            'profiles.gradeLevel',
-            'profiles.enrollments.class.section',
-        ]);
-
-        $activeSchoolYear = SchoolYear::where('is_active', true)->first();
-        $activeEnrollment = null;
-        $activeProfile = null;
-        $attendanceSummary = null;
-        $gradeSummary = null;
-
-        if ($activeSchoolYear) {
-            $activeEnrollment = $student->enrollments
-                ->firstWhere('school_year_id', $activeSchoolYear->id);
-
-            $activeProfile = $student->profiles
-                ->firstWhere('school_year_id', $activeSchoolYear->id);
-
-            $attendanceSummary = Attendance::query()
-                ->where('student_id', $student->id)
-                ->where('school_year_id', $activeSchoolYear->id)
-                ->selectRaw('status, COUNT(*) as total')
-                ->groupBy('status')
-                ->pluck('total', 'status');
-
-            $gradeSummary = Grade::query()
-                ->where('student_id', $student->id)
-                ->where('school_year_id', $activeSchoolYear->id)
-                ->selectRaw('AVG(grade) as avg_grade, COUNT(*) as grade_count')
-                ->first();
-        }
-
-        // Grade level history from profiles (distinct by academic year)
-        $gradeHistory = $student->profiles
-            ->sortByDesc('school_year_id')
-            ->values();
-
-        return view('teacher.students.show', compact(
-            'student',
-            'activeSchoolYear',
-            'activeEnrollment',
-            'activeProfile',
-            'attendanceSummary',
-            'gradeSummary',
-            'gradeHistory'
-        ));
-    }
-
-    /**
-     * Show form to edit a student's details for teachers.
-     */
-    public function editStudent(Student $student)
-    {
-        $student->load(['guardian.user']);
-
-        return view('teacher.students.edit', compact('student'));
     }
 }

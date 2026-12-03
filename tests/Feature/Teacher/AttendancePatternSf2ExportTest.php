@@ -16,7 +16,6 @@ use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
 use Carbon\Carbon;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Testing\TestResponse;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -25,8 +24,6 @@ use Tests\TestCase;
 
 class AttendancePatternSf2ExportTest extends TestCase
 {
-    use DatabaseTransactions;
-
     protected Teacher $adviser;
 
     protected Teacher $nonAdviserTeacher;

@@ -10,6 +10,7 @@ use App\Models\SchoolYear;
 use App\Models\Section;
 use App\Models\Subject;
 use App\Models\Teacher;
+use App\Services\ScheduleConflictService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -17,6 +18,10 @@ use Throwable;
 
 class ScheduleController extends Controller
 {
+    public function __construct(
+        private ScheduleConflictService $scheduleConflicts
+    ) {}
+
     /**
      * Display a listing of the resource.
      */
@@ -222,76 +227,42 @@ class ScheduleController extends Controller
             $activeSchoolYear = SchoolYear::active()->first();
 
             // Block adviser workload check
-            if ($activeSchoolYear && $this->isBlockAdviser((int) $validated['teacher_id'], $activeSchoolYear->id)) {
+            if ($activeSchoolYear && Teacher::isBlockAdviser((int) $validated['teacher_id'], $activeSchoolYear->id)) {
                 return redirect()->back()->withInput()
                     ->with('error', 'This teacher is a block adviser with a full load and cannot be assigned to other subjects.');
             }
 
             // Check for schedule time conflicts for the assigned teacher
             $days = array_values($validated['day_of_week']);
-            $start = $validated['start_time'];
-            $end = $validated['end_time'];
 
-            $teacherConflict = Schedule::where('teacher_id', $validated['teacher_id'])
-                ->where(function ($q) use ($days) {
-                    foreach ($days as $i => $day) {
-                        if ($i === 0) {
-                            $q->whereJsonContains('day_of_week', $day);
-                        } else {
-                            $q->orWhereJsonContains('day_of_week', $day);
-                        }
-                    }
-                })
-                ->where(function ($q) use ($start, $end) {
-                    $q->whereTime('start_time', '<', $end)->whereTime('end_time', '>', $start);
-                })
-                ->with('class.section', 'subject')
-                ->first();
+            $teacherConflict = $this->scheduleConflicts->findTeacherConflict(
+                (int) $validated['teacher_id'],
+                $days,
+                $validated['start_time'],
+                $validated['end_time']
+            );
 
             if ($teacherConflict) {
-                $conflictDays = $teacherConflict->day_of_week;
-                $conflictLabel = is_array($conflictDays) ? implode(', ', $conflictDays) : $conflictDays;
-
                 return redirect()->back()->withInput()
-                    ->with('error', sprintf(
-                        'Teacher has a conflicting schedule: %s (%s) %s - %s (Section: %s)',
-                        optional($teacherConflict->subject)->name ?? 'Subject',
-                        $conflictLabel,
-                        optional($teacherConflict->start_time)?->format('g:i A') ?? $teacherConflict->start_time,
-                        optional($teacherConflict->end_time)?->format('g:i A') ?? $teacherConflict->end_time,
-                        optional($teacherConflict->class->section)->name ?? 'Section'
-                    ));
+                    ->with('error', 'Teacher has a conflicting schedule: '
+                        .$this->scheduleConflicts->describeConflict(
+                            $teacherConflict,
+                            '(Section: '.($teacherConflict->class->section->name ?? 'Section').')'
+                        ));
             }
 
             // Check for conflicts within the same class
-            $classConflict = Schedule::where('class_id', $validated['class_id'])
-                ->where(function ($q) use ($days) {
-                    foreach ($days as $i => $day) {
-                        if ($i === 0) {
-                            $q->whereJsonContains('day_of_week', $day);
-                        } else {
-                            $q->orWhereJsonContains('day_of_week', $day);
-                        }
-                    }
-                })
-                ->where(function ($q) use ($start, $end) {
-                    $q->whereTime('start_time', '<', $end)->whereTime('end_time', '>', $start);
-                })
-                ->with('subject')
-                ->first();
+            $classConflict = $this->scheduleConflicts->findClassConflict(
+                (int) $validated['class_id'],
+                $days,
+                $validated['start_time'],
+                $validated['end_time']
+            );
 
             if ($classConflict) {
-                $conflictDays = $classConflict->day_of_week;
-                $conflictLabel = is_array($conflictDays) ? implode(', ', $conflictDays) : $conflictDays;
-
                 return redirect()->back()->withInput()
-                    ->with('error', sprintf(
-                        'Class has a conflicting schedule: %s (%s) %s - %s',
-                        optional($classConflict->subject)->name ?? 'Subject',
-                        $conflictLabel,
-                        optional($classConflict->start_time)?->format('g:i A') ?? $classConflict->start_time,
-                        optional($classConflict->end_time)?->format('g:i A') ?? $classConflict->end_time
-                    ));
+                    ->with('error', 'Class has a conflicting schedule: '
+                        .$this->scheduleConflicts->describeConflict($classConflict));
             }
 
             Schedule::create($validated);
@@ -378,75 +349,37 @@ class ScheduleController extends Controller
             }
 
             $days = array_values($validated['day_of_week']);
-            $start = $validated['start_time'];
-            $end = $validated['end_time'];
             $assignedTeacherId = (int) $validated['teacher_id'];
 
-            $classConflict = Schedule::query()
-                ->where('class_id', (int) $validated['class_id'])
-                ->where('id', '!=', $schedule->id)
-                ->where(function ($query) use ($days) {
-                    foreach ($days as $index => $day) {
-                        if ($index === 0) {
-                            $query->whereJsonContains('day_of_week', $day);
-                        } else {
-                            $query->orWhereJsonContains('day_of_week', $day);
-                        }
-                    }
-                })
-                ->where(function ($query) use ($start, $end) {
-                    $query->whereTime('start_time', '<', $end)
-                        ->whereTime('end_time', '>', $start);
-                })
-                ->with('subject')
-                ->first();
+            $classConflict = $this->scheduleConflicts->findClassConflict(
+                (int) $validated['class_id'],
+                $days,
+                $validated['start_time'],
+                $validated['end_time'],
+                (int) $schedule->id
+            );
 
             if ($classConflict) {
-                $conflictDays = $classConflict->day_of_week;
-                $conflictLabel = is_array($conflictDays) ? implode(',', $conflictDays) : (string) $conflictDays;
-                $message = sprintf(
-                    'Schedule conflicts with existing class schedule: %s (%s) %s - %s',
-                    optional($classConflict->subject)->name ?? 'Subject',
-                    $conflictLabel,
-                    optional($classConflict->start_time)?->format('g:i A') ?? $classConflict->start_time,
-                    optional($classConflict->end_time)?->format('g:i A') ?? $classConflict->end_time
-                );
-
-                return redirect()->back()->withInput()->with('error', $message);
+                return redirect()->back()->withInput()
+                    ->with('error', 'Schedule conflicts with existing class schedule: '
+                        .$this->scheduleConflicts->describeConflict($classConflict));
             }
 
-            $teacherConflict = Schedule::query()
-                ->where('teacher_id', $assignedTeacherId)
-                ->where('id', '!=', $schedule->id)
-                ->where(function ($query) use ($days) {
-                    foreach ($days as $index => $day) {
-                        if ($index === 0) {
-                            $query->whereJsonContains('day_of_week', $day);
-                        } else {
-                            $query->orWhereJsonContains('day_of_week', $day);
-                        }
-                    }
-                })
-                ->where(function ($query) use ($start, $end) {
-                    $query->whereTime('start_time', '<', $end)
-                        ->whereTime('end_time', '>', $start);
-                })
-                ->with('subject', 'class.section')
-                ->first();
+            $teacherConflict = $this->scheduleConflicts->findTeacherConflict(
+                $assignedTeacherId,
+                $days,
+                $validated['start_time'],
+                $validated['end_time'],
+                (int) $schedule->id
+            );
 
             if ($teacherConflict) {
-                $conflictDays = $teacherConflict->day_of_week;
-                $conflictLabel = is_array($conflictDays) ? implode(',', $conflictDays) : (string) $conflictDays;
-                $message = sprintf(
-                    'Assigned teacher has a conflicting schedule: %s (%s) %s - %s (Class: %s)',
-                    optional($teacherConflict->subject)->name ?? 'Subject',
-                    $conflictLabel,
-                    optional($teacherConflict->start_time)?->format('g:i A') ?? $teacherConflict->start_time,
-                    optional($teacherConflict->end_time)?->format('g:i A') ?? $teacherConflict->end_time,
-                    optional($teacherConflict->class->section)->name ?? 'Class'
-                );
-
-                return redirect()->back()->withInput()->with('error', $message);
+                return redirect()->back()->withInput()
+                    ->with('error', 'Assigned teacher has a conflicting schedule: '
+                        .$this->scheduleConflicts->describeConflict(
+                            $teacherConflict,
+                            '(Class: '.($teacherConflict->class->section->name ?? 'Class').')'
+                        ));
             }
 
             $schedule->update([
@@ -459,7 +392,7 @@ class ScheduleController extends Controller
                 'room' => $validated['room'] ?? null,
             ]);
 
-            return redirect()->back()->with('success', 'Schedule updated successfully.');
+            return redirect()->route('admin.schedules.index')->with('success', 'Schedule updated successfully.');
         } catch (ValidationException $e) {
             return redirect()->back()->withErrors($e->validator)->withInput();
         } catch (Throwable $e) {
@@ -496,18 +429,5 @@ class ScheduleController extends Controller
 
             return redirect()->back()->with('error', 'Unable to remove schedule: '.$e->getMessage());
         }
-    }
-
-    /**
-     * Check if a teacher is a block adviser (Grades 1-3) in the given school year.
-     */
-    private function isBlockAdviser(int $teacherId, int $schoolYearId): bool
-    {
-        return Classes::where('teacher_id', $teacherId)
-            ->where('school_year_id', $schoolYearId)
-            ->whereHas('section.gradeLevel', function ($query) {
-                $query->whereIn('level', [1, 2, 3]);
-            })
-            ->exists();
     }
 }

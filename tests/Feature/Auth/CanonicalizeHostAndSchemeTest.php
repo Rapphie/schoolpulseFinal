@@ -5,7 +5,6 @@ namespace Tests\Feature\Auth;
 use App\Http\Middleware\CanonicalizeHostAndScheme;
 use App\Models\Role;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpFoundation\Response;
@@ -13,8 +12,6 @@ use Tests\TestCase;
 
 class CanonicalizeHostAndSchemeTest extends TestCase
 {
-    use DatabaseTransactions;
-
     protected function setUp(): void
     {
         parent::setUp();

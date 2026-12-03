@@ -3,8 +3,11 @@
 namespace App\Providers;
 
 use App\Models\Setting;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -32,6 +35,11 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }
+
+        // Login throttling: 5 attempts per minute per email + IP pair.
+        RateLimiter::for('login', function (Request $request) {
+            return Limit::perMinute(5)->by(strtolower($request->input('email')).'|'.$request->ip());
+        });
 
         // existing Sidebar Logic (Keep this!)
         View::composer('components.sidebar', function ($view) {

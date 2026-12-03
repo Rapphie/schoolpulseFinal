@@ -10,15 +10,18 @@ use App\Models\SchoolYear;
 use App\Models\Setting;
 use App\Models\Student;
 use App\Models\StudentProfile;
-use App\Models\User;
+use App\Services\StudentEnrollmentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 
 class StudentController extends Controller
 {
+    public function __construct(
+        private StudentEnrollmentService $studentEnrollment
+    ) {}
+
     /**
      * Display a listing of all student profiles.
      */
@@ -235,58 +238,27 @@ class StudentController extends Controller
         }
 
         try {
-            $plainPassword = '12345678';
             $teacher = Auth::user()->teacher;
 
-            DB::transaction(function () use ($validated, $plainPassword, $currentSchoolYear, $teacher) {
-                // Create guardian user
-                $guardianUser = User::create([
-                    'first_name' => $validated['guardian_first_name'],
-                    'last_name' => $validated['guardian_last_name'],
-                    'email' => $validated['guardian_email'] ?? null,
-                    'password' => Hash::make($plainPassword),
-                    'role_id' => 3, // Guardian role
-                ]);
-
-                // Create guardian record
-                $guardian = Guardian::create([
-                    'user_id' => $guardianUser->id,
-                    'phone' => $validated['guardian_phone'] ?? null,
-                    'relationship' => $validated['guardian_relationship'],
-                ]);
-
-                // Create student
-                $student = Student::create([
-                    'lrn' => $validated['lrn'],
-                    'student_id' => Student::generateStudentId(),
-                    'first_name' => $validated['first_name'],
-                    'last_name' => $validated['last_name'],
-                    'gender' => $validated['gender'],
-                    'birthdate' => $validated['birthdate'],
-                    'address' => $validated['address'],
-                    'distance_km' => $validated['distance_km'] ?? null,
-                    'transportation' => $validated['transportation'] ?? null,
-                    'family_income' => $validated['family_income'] ?? null,
-                    'guardian_id' => $guardian->id,
-                ]);
-
-                // Create initial student profile for current school year
-                StudentProfile::create([
-                    'student_id' => $student->id,
-                    'school_year_id' => $currentSchoolYear->id,
-                    'grade_level_id' => $validated['grade_level_id'],
-                    'status' => 'pending',
-                    'created_by_teacher_id' => $teacher?->id,
-                ]);
-
-                // Send welcome email to guardian only if email is provided
-                if (! empty($guardianUser->email)) {
-                    Mail::to($guardianUser->email)->queue(new \App\Mail\WelcomeEmail($guardianUser, $plainPassword));
+            $this->studentEnrollment->enrollNewStudent(
+                $validated,
+                function (Guardian $guardian, Student $student) use ($validated, $currentSchoolYear, $teacher) {
+                    // Create the initial student profile as pending until
+                    // the student is enrolled in a class.
+                    StudentProfile::create([
+                        'student_id' => $student->id,
+                        'school_year_id' => $currentSchoolYear->id,
+                        'grade_level_id' => $validated['grade_level_id'],
+                        'status' => 'pending',
+                        'created_by_teacher_id' => $teacher?->id,
+                    ]);
                 }
-            });
+            );
 
             return redirect()->route('teacher.students.index')
                 ->with('success', 'Student profile created successfully. The student is now ready to be enrolled.');
+        } catch (ValidationException $exception) {
+            return redirect()->back()->withErrors($exception->validator)->withInput();
         } catch (\Throwable $th) {
             return redirect()->back()
                 ->withInput()
@@ -299,6 +271,8 @@ class StudentController extends Controller
      */
     public function show(Student $student)
     {
+        abort_unless(request()->user()->can('access', $student), 403, 'This student is not enrolled in any of your classes.');
+
         $student->load([
             'guardian.user',
             'profiles' => function ($q) {
@@ -400,6 +374,8 @@ class StudentController extends Controller
      */
     public function grades(Student $student, SchoolYear $sy)
     {
+        abort_unless(request()->user()->can('access', $student), 403, 'This student is not enrolled in any of your classes.');
+
         // Eager load necessary relationships
         $student->load([
             'grades' => function ($query) use ($sy) {
@@ -434,6 +410,8 @@ class StudentController extends Controller
      */
     public function edit(Student $student)
     {
+        abort_unless(request()->user()->can('access', $student), 403, 'This student is not enrolled in any of your classes.');
+
         $student->load(['guardian.user', 'profiles.gradeLevel']);
         $gradeLevels = GradeLevel::orderBy('level')->get();
 
@@ -448,6 +426,8 @@ class StudentController extends Controller
      */
     public function update(Request $request, Student $student)
     {
+        abort_unless($request->user()->can('access', $student), 403, 'This student is not enrolled in any of your classes.');
+
         $validated = $request->validate([
             'lrn' => 'nullable|string|max:12|unique:students,lrn,'.$student->id,
             'first_name' => 'required|string|max:255',

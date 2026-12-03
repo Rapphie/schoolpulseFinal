@@ -10,13 +10,10 @@ use App\Models\SchoolYear;
 use App\Models\SchoolYearQuarter;
 use App\Models\Section;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class ManageSectionReadOnlyTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private User $admin;
 
     protected function setUp(): void
@@ -30,7 +27,7 @@ class ManageSectionReadOnlyTest extends TestCase
      */
     private function createSectionWithHistory(): array
     {
-        $gradeLevel = GradeLevel::first();
+        $gradeLevel = GradeLevel::factory()->create();
 
         $section = Section::create([
             'name' => 'TestSec',

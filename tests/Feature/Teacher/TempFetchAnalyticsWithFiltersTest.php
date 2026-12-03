@@ -3,13 +3,10 @@
 namespace Tests\Feature\Teacher;
 
 use App\Models\Teacher;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class TempFetchAnalyticsWithFiltersTest extends TestCase
 {
-    use DatabaseTransactions;
-
     public function test_fetch_absenteeism_with_class_and_grade_filters()
     {
         // $teacher = Teacher::with(['user', 'classes.section.gradeLevel'])->first();

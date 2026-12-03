@@ -5,20 +5,24 @@ namespace Tests\Feature\Teacher;
 use App\Http\Controllers\Teacher\TeacherAttendanceController;
 use App\Mail\AbsentAlertMail;
 use App\Models\Attendance;
+use App\Models\Classes;
 use App\Models\Enrollment;
+use App\Models\GradeLevel;
+use App\Models\Guardian;
 use App\Models\Schedule;
+use App\Models\SchoolYear;
+use App\Models\Section;
 use App\Models\Student;
+use App\Models\Subject;
 use App\Models\Teacher;
+use App\Models\User;
 use Carbon\Carbon;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class CheckAbsencesTest extends TestCase
 {
-    use DatabaseTransactions;
-
     public function test_check_absences_sends_alert_after_three_consecutive_absences(): void
     {
         Mail::fake();
@@ -26,82 +30,97 @@ class CheckAbsencesTest extends TestCase
         config(['cache.default' => 'array']);
         Carbon::setTestNow(Carbon::parse('2025-12-10 08:00:00'));
 
-        $student = Student::find(2);
+        $schoolYear = SchoolYear::where('is_active', true)->firstOrFail();
 
-        if (! $student) {
-            $this->markTestSkipped('Student id 2 not found.');
-        }
+        $teacherUser = User::factory()->create([
+            'role_id' => 2,
+            'temporary_password' => null,
+        ]);
+        $teacherEmail = $teacherUser->email;
+        $teacher = Teacher::create([
+            'user_id' => $teacherUser->id,
+            'phone' => '09'.fake()->numerify('#########'),
+            'gender' => 'male',
+            'date_of_birth' => '1990-01-01',
+            'address' => 'Absence alert test address',
+            'qualification' => 'Bachelor of Education',
+            'status' => 'active',
+        ]);
 
-        $guardian = $student->guardian;
+        $guardianUser = User::factory()->create([
+            'role_id' => 3,
+            'temporary_password' => null,
+        ]);
+        $guardianEmail = $guardianUser->email;
+        $guardian = Guardian::create([
+            'user_id' => $guardianUser->id,
+            'phone' => '09175551111',
+            'relationship' => 'parent',
+        ]);
 
-        if (! $guardian || ! $guardian->user) {
-            $this->markTestSkipped('Student id 2 is missing a guardian with a user account.');
-        }
+        $student = Student::create([
+            'lrn' => fake()->unique()->numerify('############'),
+            'student_id' => 'ABS-'.uniqid(),
+            'first_name' => 'Absent',
+            'last_name' => 'Student',
+            'gender' => 'male',
+            'birthdate' => '2014-01-01',
+            'guardian_id' => $guardian->id,
+        ]);
 
-        $guardianEmail = $guardian->user->email;
-        if (! $guardianEmail) {
-            $this->markTestSkipped('Guardian for student id 2 has no email address.');
-        }
+        $gradeLevel = GradeLevel::firstOrCreate(
+            ['level' => 5],
+            ['name' => 'Grade 5', 'description' => 'Absence alert test grade level'],
+        );
+        $section = Section::create([
+            'name' => 'ABS-'.uniqid(),
+            'grade_level_id' => $gradeLevel->id,
+            'description' => 'Absence alert test section',
+        ]);
+        $class = Classes::create([
+            'section_id' => $section->id,
+            'school_year_id' => $schoolYear->id,
+            'teacher_id' => $teacher->id,
+            'capacity' => 40,
+        ]);
 
-        $enrollment = Enrollment::where('student_id', $student->id)->latest()->first();
+        Enrollment::create([
+            'student_id' => $student->id,
+            'class_id' => $class->id,
+            'school_year_id' => $schoolYear->id,
+            'teacher_id' => $teacher->id,
+            'enrollment_date' => now()->toDateString(),
+            'status' => 'enrolled',
+        ]);
 
-        if (! $enrollment) {
-            $this->markTestSkipped('Student id 2 has no enrollment records.');
-        }
+        $subject = Subject::create([
+            'name' => 'Absence Subject '.uniqid(),
+            'code' => 'ABS'.uniqid(),
+            'grade_level_id' => $gradeLevel->id,
+            'description' => 'Absence alert test subject',
+            'is_active' => true,
+        ]);
 
-        $class = $enrollment->class;
-        if (! $class) {
-            $this->markTestSkipped('Enrollment for student id 2 has no class assigned.');
-        }
-
-        $schoolYearId = $enrollment->school_year_id ?? $class->school_year_id;
-        if (! $schoolYearId) {
-            $this->markTestSkipped('Could not resolve school year for student id 2.');
-        }
-
-        $teacherId = $enrollment->teacher_id ?? $class->teacher_id;
-        if (! $teacherId) {
-            $this->markTestSkipped('Student id 2 does not have an assigned teacher.');
-        }
-
-        $teacher = Teacher::find($teacherId);
-        if (! $teacher || ! $teacher->user) {
-            $this->markTestSkipped('Teacher for student id 2 is missing a linked user.');
-        }
-
-        $teacherEmail = $teacher->user->email;
-        if (! $teacherEmail) {
-            $this->markTestSkipped('Teacher for student id 2 has no email address.');
-        }
-
-        if ($guardianEmail === $teacherEmail) {
-            $this->markTestSkipped('Guardian and teacher share the same email — cannot test dual delivery.');
-        }
-
-        $schedule = Schedule::where('class_id', $class->id)->orderBy('id')->first();
-        if (! $schedule) {
-            $this->markTestSkipped('No subject schedule found for student id 2.');
-        }
-
-        $subjectId = $schedule->subject_id;
-        if (! $subjectId) {
-            $this->markTestSkipped('Schedule for student id 2 has no subject.');
-        }
-
-        Attendance::where('student_id', $student->id)
-            ->whereIn('date', [Carbon::now()->toDateString(), Carbon::now()->subDay()->toDateString(), Carbon::now()->subDays(2)->toDateString()])
-            ->delete();
+        Schedule::create([
+            'class_id' => $class->id,
+            'subject_id' => $subject->id,
+            'teacher_id' => $teacher->id,
+            'day_of_week' => ['monday'],
+            'start_time' => '08:00',
+            'end_time' => '09:00',
+            'room' => 'R1',
+        ]);
 
         foreach ([0, 1, 2] as $offset) {
             Attendance::create([
                 'student_id' => $student->id,
                 'class_id' => $class->id,
-                'subject_id' => $subjectId,
+                'subject_id' => $subject->id,
                 'teacher_id' => $teacher->id,
                 'status' => 'absent',
                 'date' => Carbon::now()->subDays($offset)->toDateString(),
                 'quarter' => '1',
-                'school_year_id' => $schoolYearId,
+                'school_year_id' => $schoolYear->id,
             ]);
         }
 

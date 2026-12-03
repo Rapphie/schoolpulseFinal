@@ -1,61 +1,115 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SchoolPulse
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+School management system for a Philippine public school: enrolment, class/section
+management, DepEd grading (quarterly + final grades with transmutation), attendance
+(with SF2 export), report cards, least-learned-competency tracking, and an ML-backed
+early-warning analytics surface for teachers.
 
-## About Laravel
+Built on **Laravel 12 / PHP 8.4**, **Livewire 3**, **Bootstrap 5**, MySQL, and a
+small companion **Python** prediction service.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
--   [Simple, fast routing engine](https://laravel.com/docs/routing).
--   [Powerful dependency injection container](https://laravel.com/docs/container).
--   Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
--   Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
--   Database agnostic [schema migrations](https://laravel.com/docs/migrations).
--   [Robust background job processing](https://laravel.com/docs/queues).
--   [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Requirements
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- PHP 8.2+ (project runs on 8.4)
+- Composer 2
+- MySQL 5.7+ / 8.x
+- Node.js 18+ and pnpm/npm (Vite assets)
 
-## Learning Laravel
+## Setup
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+```
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+Configure the database in `.env`, then:
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+```bash
+php artisan migrate --seed     # creates schema + local dev accounts
+npm install && npm run build   # builds frontend assets
+php artisan serve
+```
 
-## Laravel Sponsors
+### Local development accounts
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+Created by `DatabaseSeeder` (development only — never run it in production):
 
-### Premium Partners
+| Role     | Email                     | Password    |
+|----------|---------------------------|-------------|
+| Admin    | `admin@gmail.com`         | `tagurot`   |
+| Teacher  | `tempinnovision@gmail.com`| `123`       |
+| Guardian | `panetmo@gmail.com`       | `12345678`  |
 
--   **[Vehikl](https://vehikl.com)**
--   **[Tighten Co.](https://tighten.co)**
--   **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
--   **[64 Robots](https://64robots.com)**
--   **[Curotec](https://www.curotec.com/services/technologies/laravel)**
--   **[DevSquad](https://devsquad.com/hire-laravel-developers)**
--   **[Redberry](https://redberry.international/laravel-development)**
--   **[Active Logic](https://activelogic.com)**
+## Testing
+
+The suite runs against a **dedicated test database** and never touches the
+development database. Create it once:
+
+```sql
+CREATE DATABASE schoolpulse_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Connection settings for the suite live in `phpunit.xml`. Tests use
+`RefreshDatabase` with per-test reference-data seeding (`tests/TestCase.php`),
+so every test is self-contained and order-independent.
+
+```bash
+php artisan test              # full suite
+php artisan test --filter=X   # one test or file
+vendor/bin/pint --test        # code style check
+vendor/bin/pint              # apply code style
+```
+
+## Architecture
+
+```
+app/
+  Console/Commands/     Maintenance/backfill commands (dry-run aware where applicable)
+  Exports/ Imports/     Excel import/export (maatwebsite/excel)
+  Http/Controllers/     Admin / Teacher / Guardian / Auth controllers (thin)
+  Http/Requests/        FormRequest validation objects
+  Jobs/                 Queued work (quarter grade recalculation)
+  Livewire/             Interactive guardian + admin screens
+  Mail/                 Transactional mail
+  Models/               Eloquent models (relations + domain predicates only)
+  Policies/             Object-level authorization (class/section/student/assessment/attendance)
+  Services/             Business logic: grading, attendance, enrollment, conflicts, reports
+  Support/              Stateless helpers with a single source of truth:
+                          Quarters        — quarter numbering/labels (all spellings)
+                          GradeEvaluation — DepEd pass/fail threshold (75)
+                          DateRange       — inclusive date-range overlap predicate
+bootstrap/app.php       Middleware, routing, exception handling (Laravel 11+ style)
+routes/                 web + role-scoped route files (admin, teacher, guardian, shared)
+```
+
+### Key conventions
+
+- **Authorization** is enforced with policies for object-level access; route
+  middleware enforces role access. A teacher may act on a class when they advise
+  it or teach a scheduled subject in it.
+- **Single source of truth**: quarter labels, pass/fail evaluation, and date
+  overlap rules live in `App\Support` and are never re-implemented inline.
+- **Business logic in services**, not controllers or models. Controllers handle
+  request → validation → service → response.
+- **Tests never depend on seeded development data.** Reference data (roles,
+  admin, active school year) is seeded per test by the base `TestCase`.
+
+### Known naming debt
+
+`App\Models\Classes` is singular in concept but plural in name (Laravel's class
+name). It is referenced ~180 times; renaming it is intentionally deferred.
+`LLC`/`LLCItem` are acronym models with explicit `$table` names.
 
 ## Contributing
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+1. Branch from `main`.
+2. Keep the suite green: `php artisan test` and `vendor/bin/pint --test`.
+3. Add a regression test for every behavior change.
+4. Never edit an already-applied migration; add a new one.
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT.

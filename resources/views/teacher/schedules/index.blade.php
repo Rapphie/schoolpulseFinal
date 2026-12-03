@@ -24,8 +24,7 @@
 @endsection
 
 @push('styles')
-    <!-- FullCalendar CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet">
+    <!-- FullCalendar CSS is loaded globally by components/head. -->
     <style>
         .add-schedule-btn {
             background-color: #0d6efd !important;
@@ -73,8 +72,8 @@
 @endpush
 
 @push('scripts')
-    <!-- FullCalendar JS -->
-    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.js"></script>
+    <!-- FullCalendar 5.11.3 ships locally (shared with the admin calendar). -->
+    <script src="{{ asset('js/calendar/main.min.js') }}"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             var calendarEl = document.getElementById('calendar');

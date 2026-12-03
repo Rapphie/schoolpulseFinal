@@ -7,13 +7,10 @@ use App\Models\SchoolYear;
 use App\Models\SchoolYearMonthDay;
 use App\Models\SchoolYearQuarter;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class SettingsSchoolYearMonthDaysWarningTest extends TestCase
 {
-    use DatabaseTransactions;
-
     public function test_warning_is_shown_when_active_school_year_month_days_are_incomplete(): void
     {
         $this->withoutVite();

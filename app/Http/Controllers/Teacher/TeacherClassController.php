@@ -15,6 +15,7 @@ use App\Models\Subject;
 use App\Models\Teacher;
 use App\Services\Attendance\ReportCardAttendanceService;
 use App\Services\GradeService;
+use App\Services\ScheduleConflictService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -23,6 +24,10 @@ use Throwable;
 
 class TeacherClassController extends Controller
 {
+    public function __construct(
+        private ScheduleConflictService $scheduleConflicts
+    ) {}
+
     /**
      * Display teacher's classes.
      */
@@ -66,12 +71,9 @@ class TeacherClassController extends Controller
      */
     public function viewClass(Classes $class, Request $request)
     {
-        try {
-            $classId = $request->query('class_id');
-            if ($classId && (int) $classId !== (int) $class->id) {
-                $class = Classes::findOrFail($classId);
-            }
+        abort_unless($request->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
 
+        try {
             $class->load([
                 'section.gradeLevel',
                 'teacher.user',
@@ -206,72 +208,38 @@ class TeacherClassController extends Controller
             ];
 
             $days = array_values($validated['day_of_week']);
-            $start = $validated['start_time'];
-            $end = $validated['end_time'];
             $assignedTeacherId = $teacherIdToUse;
             $scheduleIdToExclude = $validated['schedule_id'] ?? null;
 
-            $dayQueryCallback = function ($q) use ($days) {
-                if (empty($days)) {
-                    return;
-                }
-                $first = array_shift($days);
-                $q->whereJsonContains('day_of_week', $first);
-                foreach ($days as $day) {
-                    $q->orWhereJsonContains('day_of_week', $day);
-                }
-            };
+            $classConflicts = $this->scheduleConflicts->findClassConflict(
+                (int) $class->id,
+                $days,
+                $validated['start_time'],
+                $validated['end_time'],
+                $scheduleIdToExclude !== null ? (int) $scheduleIdToExclude : null
+            );
 
-            $classConflicts = $class->schedules()->where(function ($q) use ($dayQueryCallback) {
-                $dayQueryCallback($q);
-            })->where(function ($q) use ($start, $end) {
-                $q->whereTime('start_time', '<', $end)->whereTime('end_time', '>', $start);
-            });
-
-            if ($scheduleIdToExclude) {
-                $classConflicts->where('id', '!=', $scheduleIdToExclude);
+            if ($classConflicts) {
+                return redirect()->back()->withInput()
+                    ->with('error', 'Schedule conflicts with existing class schedule: '
+                        .$this->scheduleConflicts->describeConflict($classConflicts));
             }
 
-            $conflict = $classConflicts->with('subject', 'teacher.user')->first();
-            if ($conflict) {
-                $conflictDays = $conflict->day_of_week;
-                $conflictLabel = is_array($conflictDays) ? implode(',', $conflictDays) : $conflictDays;
-                $conflictMsg = sprintf(
-                    'Schedule conflicts with existing class schedule: %s (%s) %s - %s',
-                    optional($conflict->subject)->name ?? 'Subject',
-                    $conflictLabel,
-                    optional($conflict->start_time)?->format('g:i A') ?? $conflict->start_time,
-                    optional($conflict->end_time)?->format('g:i A') ?? $conflict->end_time
-                );
+            $teacherConflict = $this->scheduleConflicts->findTeacherConflict(
+                (int) $assignedTeacherId,
+                $days,
+                $validated['start_time'],
+                $validated['end_time'],
+                $scheduleIdToExclude !== null ? (int) $scheduleIdToExclude : null
+            );
 
-                return redirect()->back()->withInput()->with('error', $conflictMsg);
-            }
-
-            $teacherConflicts = Schedule::where('teacher_id', $assignedTeacherId)
-                ->where(function ($q) use ($dayQueryCallback) {
-                    $dayQueryCallback($q);
-                })->where(function ($q) use ($start, $end) {
-                    $q->whereTime('start_time', '<', $end)->whereTime('end_time', '>', $start);
-                });
-
-            if ($scheduleIdToExclude) {
-                $teacherConflicts->where('id', '!=', $scheduleIdToExclude);
-            }
-
-            $tconflict = $teacherConflicts->with('class.section', 'subject')->first();
-            if ($tconflict) {
-                $conflictDays = $tconflict->day_of_week;
-                $conflictLabel = is_array($conflictDays) ? implode(',', $conflictDays) : $conflictDays;
-                $conflictMsg = sprintf(
-                    'Assigned teacher has a conflicting schedule: %s (%s) %s - %s (Class: %s)',
-                    optional($tconflict->subject)->name ?? 'Subject',
-                    $conflictLabel,
-                    optional($tconflict->start_time)?->format('g:i A') ?? $tconflict->start_time,
-                    optional($tconflict->end_time)?->format('g:i A') ?? $tconflict->end_time,
-                    optional($tconflict->class->section)->name ?? 'Class'
-                );
-
-                return redirect()->back()->withInput()->with('error', $conflictMsg);
+            if ($teacherConflict) {
+                return redirect()->back()->withInput()
+                    ->with('error', 'Assigned teacher has a conflicting schedule: '
+                        .$this->scheduleConflicts->describeConflict(
+                            $teacherConflict,
+                            '(Class: '.($teacherConflict->class->section->name ?? 'Class').')'
+                        ));
             }
 
             $message = 'Schedule assigned successfully.';
@@ -378,8 +346,24 @@ class TeacherClassController extends Controller
      */
     public function getStudentsForSection(Section $section)
     {
+        abort_unless(request()->user()->can('access', $section), 403, 'You do not advise or teach a subject in this section.');
+
         try {
-            $students = Student::where('section_id', $section->id)->get();
+            $activeSchoolYear = SchoolYear::active()->first();
+
+            $class = $activeSchoolYear
+                ? Classes::where('section_id', $section->id)
+                    ->where('school_year_id', $activeSchoolYear->id)
+                    ->first()
+                : null;
+
+            if (! $class) {
+                return response()->json([]);
+            }
+
+            $students = Student::whereHas('enrollments', function ($query) use ($class) {
+                $query->where('class_id', $class->id);
+            })->orderBy('last_name')->orderBy('first_name')->get();
 
             return response()->json($students);
         } catch (Throwable $e) {
@@ -436,9 +420,16 @@ class TeacherClassController extends Controller
      */
     public function getGradesForSection(Section $section)
     {
+        abort_unless(request()->user()->can('access', $section), 403, 'You do not advise or teach a subject in this section.');
+
         try {
-            $grades = Grade::whereHas('student', function ($query) use ($section) {
-                $query->where('section_id', $section->id);
+            // Students belong to a section only through their enrollment in
+            // one of the section's classes — the students table has no
+            // section column.
+            $grades = Grade::whereHas('student.enrollments', function ($enrollmentQuery) use ($section) {
+                $enrollmentQuery->whereHas('class', function ($classQuery) use ($section) {
+                    $classQuery->where('section_id', $section->id);
+                });
             })
                 ->with(['student'])
                 ->get();
@@ -456,6 +447,8 @@ class TeacherClassController extends Controller
      */
     public function getStudentsBySection(Section $section)
     {
+        abort_unless(request()->user()->can('access', $section), 403, 'You do not advise or teach a subject in this section.');
+
         try {
             $activeSchoolYear = SchoolYear::where('is_active', true)->firstOrFail();
 

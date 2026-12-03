@@ -3,13 +3,10 @@
 namespace Tests\Feature\Teacher;
 
 use App\Models\Teacher;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class TempFetchAnalyticsTest extends TestCase
 {
-    use DatabaseTransactions;
-
     public function test_fetch_absenteeism_page_as_teacher()
     {
         // $teacher = Teacher::with('user')->first();

@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\Grade;
+use App\Support\GradeEvaluation;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -107,7 +108,7 @@ class GradesExport implements FromCollection, ShouldAutoSize, WithHeadings, With
         $teacherName = $grade->teacher_first_name
             ? trim($grade->teacher_first_name.' '.$grade->teacher_last_name)
             : 'N/A';
-        $status = $grade->grade >= 75 ? 'Passing' : 'Failing';
+        $status = GradeEvaluation::status($grade->grade !== null ? (float) $grade->grade : null);
 
         return [
             $grade->lrn ?? 'N/A',

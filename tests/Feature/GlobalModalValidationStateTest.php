@@ -3,26 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class GlobalModalValidationStateTest extends TestCase
 {
-    use DatabaseTransactions;
-
-    private function getAdminUser(): User
-    {
-        $adminUser = User::where('role_id', 1)->first();
-        if (! $adminUser) {
-            $this->markTestSkipped('No admin user found.');
-        }
-
-        return $adminUser;
-    }
-
     public function test_base_layout_exposes_global_modal_validation_state_after_validation_failure(): void
     {
-        $adminUser = $this->getAdminUser();
+        $adminUser = User::where('role_id', 1)->firstOrFail();
 
         $response = $this->actingAs($adminUser)
             ->from(route('admin.dashboard'))
@@ -33,8 +20,17 @@ class GlobalModalValidationStateTest extends TestCase
             ]);
 
         $response->assertStatus(200);
-        $response->assertSee('window.__modalFormState', false);
-        $response->assertSee('oldInputState', false);
-        $response->assertSee('errorMessagesState', false);
+
+        // The layout renders the server-side state as JSON blobs; the
+        // modal-state module (resources/js/layout/modal-state.js) reads
+        // them on DOMContentLoaded.
+        $response->assertSee('id="app-old-input"', false);
+        $response->assertSee('id="app-validation-errors"', false);
+
+        // Old input is rehydrated for the failed form...
+        $response->assertSee('invalid-date', false);
+
+        // ...and per-field validation messages are exposed.
+        $response->assertSee('start_date', false);
     }
 }

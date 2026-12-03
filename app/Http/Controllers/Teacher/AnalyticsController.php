@@ -14,6 +14,7 @@ use App\Models\StudentIntervention;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Services\PredictionClient;
+use App\Support\Quarters;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -325,6 +326,9 @@ class AnalyticsController extends Controller
             return response()->json(['success' => false, 'message' => 'Only teachers can flag students.'], 403);
         }
 
+        $student = Student::findOrFail((int) $request->student_id);
+        abort_unless($request->user()->can('access', $student), 403, 'This student is not enrolled in any of your classes.');
+
         $activeSchoolYear = SchoolYear::where('is_active', true)->first();
 
         StudentIntervention::updateOrCreate(
@@ -427,6 +431,17 @@ class AnalyticsController extends Controller
         }
 
         $featureTables = $this->normalizeFeatureTables($featureTables);
+
+        // The display uses the Python service's own risk labels and raw
+        // probabilities whenever the payload carries them; the surrogate
+        // tree thresholds only apply when labels are missing.
+        $pythonSuppliesLabels = collect($featureTables['table1']['data'] ?? [])
+            ->contains(fn ($row) => is_array($row) && filled($row['Risk_Label'] ?? null));
+
+        if ($pythonSuppliesLabels) {
+            $riskCalibrationMeta['method'] = 'python_label_raw_probability';
+            $riskCalibrationMeta['note'] = 'Risk labels and probabilities are provided directly by the analytics service.';
+        }
 
         $students = Student::whereHas('enrollments', function ($query) use ($classIds, $schoolYearId) {
             $query->whereIn('class_id', $classIds)->where('school_year_id', $schoolYearId);
@@ -815,16 +830,7 @@ class AnalyticsController extends Controller
 
     private function quarterSearchValues(int $quarterNumber): array
     {
-        $quarterNumber = max(1, min(4, $quarterNumber));
-
-        $labelMap = [
-            1 => ['1', 'Q1', '1ST QUARTER', 'FIRST QUARTER'],
-            2 => ['2', 'Q2', '2ND QUARTER', 'SECOND QUARTER'],
-            3 => ['3', 'Q3', '3RD QUARTER', 'THIRD QUARTER'],
-            4 => ['4', 'Q4', '4TH QUARTER', 'FOURTH QUARTER'],
-        ];
-
-        return $labelMap[$quarterNumber];
+        return Quarters::searchValues($quarterNumber);
     }
 
     private function buildStudentClassMap(array $studentIds, Collection $classIds, int $schoolYearId): array

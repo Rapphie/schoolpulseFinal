@@ -3,14 +3,25 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class PredictionClient
 {
     private string $baseUrl;
 
-    public function __construct(?string $baseUrl = null)
+    private array $timeouts;
+
+    public function __construct(?string $baseUrl = null, ?array $timeouts = null)
     {
-        $this->baseUrl = $baseUrl ?: 'http://127.0.0.1:8001';
+        $this->baseUrl = rtrim($baseUrl ?: (string) config('services.prediction.url', 'http://127.0.0.1:8001'), '/');
+        $this->timeouts = $timeouts ?: (array) config('services.prediction.timeout', []);
+    }
+
+    private function timeout(string $key, int $fallback): int
+    {
+        $value = $this->timeouts[$key] ?? $fallback;
+
+        return $value > 0 ? (int) $value : $fallback;
     }
 
     public function predictBatch(array $batchVectors, ?array $studentIds = null, ?array $studentNames = null): array
@@ -31,8 +42,10 @@ class PredictionClient
             if (! empty($studentNames) && count($studentNames) === count($batchVectors)) {
                 $payload['student_names'] = array_values($studentNames);
             }
-            /** @var Response $response */
-            $response = Http::timeout(8)->post(rtrim($this->baseUrl, '/').'/prediction_probability_batch', $payload);
+
+            $response = Http::timeout($this->timeout('batch', 8))
+                ->post($this->baseUrl.'/prediction_probability_batch', $payload);
+
             if ($response->successful()) {
                 $data = $response->json();
                 $predictions = $data['predictions'] ?? [];
@@ -47,7 +60,17 @@ class PredictionClient
                     return round(((float) $item['prediction_confidence']) * 100, 1);
                 }, $predictions);
             }
+
+            Log::warning('Prediction service batch request failed.', [
+                'status' => $response->status(),
+                'base_url' => $this->baseUrl,
+                'batch_size' => count($batchVectors),
+            ]);
         } catch (\Throwable $e) {
+            Log::warning('Prediction service batch request threw.', [
+                'base_url' => $this->baseUrl,
+                'error' => $e->getMessage(),
+            ]);
         }
 
         return [];
@@ -56,10 +79,11 @@ class PredictionClient
     public function predictSingle(array $orderedFeatures): ?float
     {
         try {
-            /** @var Response $response */
-            $response = Http::timeout(5)->post(rtrim($this->baseUrl, '/').'/prediction_probability', [
-                'values' => $orderedFeatures,
-            ]);
+            $response = Http::timeout($this->timeout('single', 5))
+                ->post($this->baseUrl.'/prediction_probability', [
+                    'values' => $orderedFeatures,
+                ]);
+
             if ($response->successful()) {
                 $data = $response->json();
 
@@ -67,7 +91,16 @@ class PredictionClient
                     ? round(((float) $data['prediction_confidence']) * 100, 1)
                     : null;
             }
+
+            Log::warning('Prediction service single request failed.', [
+                'status' => $response->status(),
+                'base_url' => $this->baseUrl,
+            ]);
         } catch (\Throwable $e) {
+            Log::warning('Prediction service single request threw.', [
+                'base_url' => $this->baseUrl,
+                'error' => $e->getMessage(),
+            ]);
         }
 
         return null;
@@ -79,16 +112,31 @@ class PredictionClient
     public function getFeatureTables(): ?array
     {
         try {
-            /** @var Response $response */
-            $response = Http::timeout(15)->get(rtrim($this->baseUrl, '/').'/features/tables');
+            $response = Http::timeout($this->timeout('tables', 15))->get($this->baseUrl.'/features/tables');
+
             if ($response->successful()) {
                 $data = $response->json();
                 if ($data['success'] ?? false) {
                     return $data;
                 }
+
+                Log::warning('Prediction service feature tables reported failure.', [
+                    'base_url' => $this->baseUrl,
+                    'payload' => is_array($data) ? array_keys($data) : null,
+                ]);
+
+                return null;
             }
+
+            Log::warning('Prediction service feature tables request failed.', [
+                'status' => $response->status(),
+                'base_url' => $this->baseUrl,
+            ]);
         } catch (\Throwable $e) {
-            // Log error if needed
+            Log::warning('Prediction service feature tables request threw.', [
+                'base_url' => $this->baseUrl,
+                'error' => $e->getMessage(),
+            ]);
         }
 
         return null;
@@ -97,8 +145,7 @@ class PredictionClient
     public function isAnalyticsServiceRunning(): bool
     {
         try {
-            /** @var Response $response */
-            $response = Http::timeout(2)->get(rtrim($this->baseUrl, '/').'/health');
+            $response = Http::timeout($this->timeout('health', 2))->get($this->baseUrl.'/health');
             if (! $response->successful()) {
                 return false;
             }

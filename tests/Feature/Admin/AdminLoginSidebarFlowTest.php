@@ -9,7 +9,6 @@ use App\Models\SchoolYear;
 use App\Models\SchoolYearQuarter;
 use App\Models\Section;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -17,8 +16,6 @@ use Tests\TestCase;
 
 class AdminLoginSidebarFlowTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private User $adminUser;
 
     private SchoolYear $schoolYear;
@@ -53,8 +50,9 @@ class AdminLoginSidebarFlowTest extends TestCase
 
     public function test_admin_dashboard_sidebar_links_point_to_working_pages(): void
     {
+        // The sidebar's "Dashboard" entry links to the role-neutral
+        // dashboard route; the rest are admin pages.
         $sidebarRoutes = [
-            'admin.dashboard',
             'admin.grade-levels.index',
             'admin.subjects.index',
             'admin.schedules.index',
@@ -70,6 +68,7 @@ class AdminLoginSidebarFlowTest extends TestCase
         $dashboardResponse = $this->actingAs($this->adminUser)
             ->get(route('admin.dashboard'));
         $dashboardResponse->assertStatus(200);
+        $dashboardResponse->assertSee(route('dashboard'), false);
 
         foreach ($sidebarRoutes as $routeName) {
             $dashboardResponse->assertSee(route($routeName), false);

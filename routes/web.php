@@ -3,7 +3,6 @@
 use App\Http\Controllers\Auth\ChangePasswordController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\EmailController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -23,7 +22,9 @@ use Illuminate\Support\Facades\Route;
 
 // Authentication Routes (Public)
 Route::get('/login', [LoginController::class, 'login'])->name('login');
-Route::post('login', [LoginController::class, 'authenticate'])->name('authenticate');
+Route::post('login', [LoginController::class, 'authenticate'])
+    ->middleware('throttle:login')
+    ->name('authenticate');
 Route::get('/forgot-password', [ForgotPasswordController::class, 'showLinkRequestForm'])->name('password.request');
 Route::post('/forgot-password', [ForgotPasswordController::class, 'sendResetLinkEmail'])->name('password.email');
 Route::get('/logout', [LoginController::class, 'logout'])->name('logout');
@@ -39,9 +40,6 @@ Route::get('/csrf-token', function (Request $request) {
         'token' => csrf_token(),
     ]);
 })->middleware('throttle:60,1')->name('csrf.token');
-
-// Email Routes
-Route::get('/teacher/welcome-email', [EmailController::class, 'sendTeacherWelcomeEmail'])->name('teacher.send.welcome');
 
 // Main Dashboard Route & Password Change (Authenticated)
 Route::middleware(['auth', 'password.force-change'])->group(function () {

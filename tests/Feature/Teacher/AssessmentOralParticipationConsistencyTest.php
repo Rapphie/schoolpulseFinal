@@ -13,13 +13,10 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class AssessmentOralParticipationConsistencyTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private User $teacherUser;
 
     private Teacher $teacher;
@@ -38,7 +35,7 @@ class AssessmentOralParticipationConsistencyTest extends TestCase
 
         $this->activeSchoolYear = SchoolYear::where('is_active', true)->first();
 
-        $gradeLevel = GradeLevel::first();
+        $gradeLevel = GradeLevel::factory()->create();
 
         $this->teacherUser = User::factory()->create([
             'role_id' => 2,

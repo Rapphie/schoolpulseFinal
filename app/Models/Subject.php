@@ -19,6 +19,11 @@ class Subject extends Model
         'is_active',
     ];
 
+    protected $casts = [
+        'grade_level_id' => 'integer',
+        'is_active' => 'boolean',
+    ];
+
     public function schedules(): HasMany
     {
         return $this->hasMany(Schedule::class);

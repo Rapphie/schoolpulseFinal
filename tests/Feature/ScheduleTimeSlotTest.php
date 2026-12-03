@@ -12,14 +12,11 @@ use App\Models\Section;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class ScheduleTimeSlotTest extends TestCase
 {
-    use DatabaseTransactions;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -271,7 +268,7 @@ class ScheduleTimeSlotTest extends TestCase
             'temporary_password' => null,
         ]);
 
-        Teacher::create([
+        $anotherTeacher = Teacher::create([
             'user_id' => $anotherTeacherUser->id,
             'phone' => '09'.fake()->numerify('#########'),
             'gender' => 'female',
@@ -280,6 +277,22 @@ class ScheduleTimeSlotTest extends TestCase
             'qualification' => 'Bachelor of Education',
             'status' => 'active',
         ]);
+
+        // The class view is restricted to the adviser and scheduled subject
+        // teachers, so the viewer must teach a subject in this class.
+        Schedule::updateOrCreate(
+            [
+                'class_id' => $env['class']->id,
+                'subject_id' => $env['subject']->id,
+                'teacher_id' => $anotherTeacher->id,
+            ],
+            [
+                'day_of_week' => ['tuesday'],
+                'start_time' => '00:00',
+                'end_time' => '00:00',
+                'room' => null,
+            ]
+        );
 
         $response = $this->actingAs($anotherTeacherUser)->get(route('teacher.classes.view', $env['class']));
 

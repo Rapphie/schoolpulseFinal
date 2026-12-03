@@ -20,6 +20,10 @@ class User extends Authenticatable
     /**
      * The attributes that are mass assignable.
      *
+     * `role_id` is deliberately excluded: it is a privilege field and must
+     * only be assigned explicitly (see the role helper below), never through
+     * mass assignment from request data.
+     *
      * @var list<string>
      */
     protected $fillable = [
@@ -28,7 +32,6 @@ class User extends Authenticatable
         'email',
         'password',
         'profile_picture',
-        'role_id',
     ];
 
     /**
@@ -39,6 +42,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'temporary_password',
+        'temporary_password_expires_at',
     ];
 
     /**
@@ -63,14 +68,37 @@ class User extends Authenticatable
         return "{$this->first_name} {$this->last_name}";
     }
 
+    /**
+     * Create a user with an explicit role.
+     *
+     * `role_id` is not mass assignable, so privileged creation goes through
+     * this factory-esque entry point instead of User::create().
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public static function createWithRole(array $attributes, int $roleId): self
+    {
+        $user = new static($attributes);
+        $user->role_id = $roleId;
+        $user->save();
+
+        return $user;
+    }
+
+    /**
+     * Assign a role explicitly (bypasses mass assignment).
+     */
+    public function assignRoleId(int $roleId): self
+    {
+        $this->role_id = $roleId;
+        $this->save();
+
+        return $this;
+    }
+
     public function teacher(): HasOne
     {
         return $this->hasOne(Teacher::class);
-    }
-
-    public function student(): HasOne
-    {
-        return $this->hasOne(Student::class);
     }
 
     public function guardian(): HasOne
@@ -79,13 +107,14 @@ class User extends Authenticatable
     }
 
     /**
-     * Get the user's initials
+     * Get the user's initials.
      */
     public function initials(): string
     {
-        return Str::of($this->name)
+        return Str::of($this->full_name)
             ->explode(' ')
-            ->map(fn (string $name) => Str::of($name)->substr(0, 1))
+            ->filter()
+            ->map(fn (string $name) => Str::of($name)->substr(0, 1)->upper())
             ->implode('');
     }
 
@@ -99,6 +128,6 @@ class User extends Authenticatable
         // Support multiple roles separated by pipe (e.g., "teacher|admin")
         $roles = explode('|', $role);
 
-        return in_array($this->role->name, $roles);
+        return in_array($this->role?->name, $roles);
     }
 }

@@ -4,14 +4,11 @@ namespace Tests\Feature\Admin;
 
 use App\Models\SchoolYear;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class SectionsNoSchoolYearRedirectTest extends TestCase
 {
-    use DatabaseTransactions;
-
     public function test_sections_index_redirects_to_dashboard_when_no_school_year_exists(): void
     {
         $admin = User::where('role_id', 1)->first();

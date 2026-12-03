@@ -5,13 +5,10 @@ namespace Tests\Feature\Admin;
 use App\Models\SchoolYear;
 use App\Models\SchoolYearQuarter;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class SchoolYearQuarterManagementTest extends TestCase
 {
-    use DatabaseTransactions;
-
     protected function setUp(): void
     {
         parent::setUp();

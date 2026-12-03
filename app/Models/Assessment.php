@@ -32,6 +32,7 @@ class Assessment extends Model
             'school_year_id' => 'integer',
             'quarter' => 'integer',
             'max_score' => 'float',
+            'assessment_date' => 'date',
         ];
     }
 

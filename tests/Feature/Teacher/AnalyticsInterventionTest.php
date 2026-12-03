@@ -2,20 +2,21 @@
 
 namespace Tests\Feature\Teacher;
 
+use App\Models\Classes;
+use App\Models\Enrollment;
+use App\Models\GradeLevel;
 use App\Models\Role;
 use App\Models\SchoolYear;
+use App\Models\Section;
 use App\Models\Student;
 use App\Models\StudentIntervention;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AnalyticsInterventionTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private SchoolYear $schoolYear;
 
     private Teacher $teacher;
@@ -197,9 +198,47 @@ class AnalyticsInterventionTest extends TestCase
         $this->assertEquals(1, $mended);
     }
 
+    /**
+     * Enroll a student in a class advised by the test teacher so the
+     * student-access policy recognizes the relationship.
+     */
+    private function enrollStudentInTeacherClass(Student $student): Classes
+    {
+        $gradeLevel = GradeLevel::create([
+            'name' => 'Grade '.random_int(1, 6),
+            'level' => random_int(1, 6),
+            'description' => 'Intervention test grade level',
+        ]);
+
+        $section = Section::create([
+            'name' => 'INT-'.strtoupper(Str::random(4)),
+            'grade_level_id' => $gradeLevel->id,
+            'description' => 'Intervention test section',
+        ]);
+
+        $class = Classes::create([
+            'section_id' => $section->id,
+            'school_year_id' => $this->schoolYear->id,
+            'teacher_id' => $this->teacher->id,
+            'capacity' => 30,
+        ]);
+
+        Enrollment::create([
+            'student_id' => $student->id,
+            'class_id' => $class->id,
+            'school_year_id' => $this->schoolYear->id,
+            'teacher_id' => $this->teacher->id,
+            'enrollment_date' => now()->toDateString(),
+            'status' => 'enrolled',
+        ]);
+
+        return $class;
+    }
+
     public function test_flag_ajax_endpoint_creates_intervention(): void
     {
         $student = $this->createStudent('Flag', 'Test');
+        $this->enrollStudentInTeacherClass($student);
 
         $response = $this->actingAs($this->teacherUser)
             ->postJson(route('teacher.analytics.intervention.flag'), [

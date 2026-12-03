@@ -17,7 +17,11 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Services\AdvisoryAssignmentService;
+use App\Services\ScheduleConflictService;
+use App\Services\StudentEnrollmentService;
 use App\Services\StudentProfileService;
+use App\Support\Roles;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -29,9 +33,16 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ClassroomSectionController extends Controller
 {
+    public function __construct(
+        private AdvisoryAssignmentService $advisoryAssignments,
+        private ScheduleConflictService $scheduleConflicts,
+        private StudentEnrollmentService $studentEnrollment
+    ) {}
+
     /**
      * Display a listing of the classes for the active school year.
      */
@@ -92,40 +103,14 @@ class ClassroomSectionController extends Controller
 
         // Teacher assignment rule: A teacher can only be an adviser to one section regardless of grade level
         if (! empty($validated['teacher_id'])) {
-            $teacherId = $validated['teacher_id'];
-            $gradeLevel = GradeLevel::find($validated['grade_level_id']);
+            $advisoryConflict = $this->advisoryAssignments->conflictFor(
+                (int) $validated['teacher_id'],
+                (int) $activeSchoolYear->id,
+                (int) $validated['grade_level_id']
+            );
 
-            // Workload check: if a teacher is a block adviser, they have a full load.
-            if ($this->isBlockAdviser($teacherId, $activeSchoolYear->id)) {
-                return back()->with('error', 'This teacher is already a block adviser and has a full load.');
-            }
-
-            // Check if this teacher is already assigned as adviser to any section
-            $existingAdvisory = Classes::where('teacher_id', $teacherId)
-                ->where('school_year_id', $activeSchoolYear->id)
-                ->with('section.gradeLevel')
-                ->first();
-
-            if ($existingAdvisory) {
-                $existingSectionName = optional($existingAdvisory->section)->name ?? 'another section';
-                $existingGradeLabel = optional($existingAdvisory->section->gradeLevel)->name ?? 'Unknown Grade';
-
-                return back()->withInput()->with(
-                    'error',
-                    "This teacher is already assigned as adviser to {$existingGradeLabel} - {$existingSectionName}. ".
-                        'Teachers can only be an adviser to one section.'
-                );
-            }
-
-            // If assigning to a block section (Grades 1-3), check for existing subject loads
-            if ($gradeLevel && in_array($gradeLevel->level, [1, 2, 3])) {
-                $hasSubjects = Schedule::where('teacher_id', $teacherId)
-                    ->whereHas('class', fn ($q) => $q->where('school_year_id', $activeSchoolYear->id))
-                    ->exists();
-
-                if ($hasSubjects) {
-                    return back()->with('error', 'This teacher has existing subject loads and cannot be a block adviser.');
-                }
+            if ($advisoryConflict !== null) {
+                return back()->withInput()->with('error', $advisoryConflict);
             }
         }
 
@@ -242,41 +227,16 @@ class ClassroomSectionController extends Controller
 
             if ($newTeacherId && $newTeacherId != $class->teacher_id) {
                 $activeSchoolYear = SchoolYear::getActive();
-                $gradeLevel = $class->section->gradeLevel;
 
-                // Workload check: if a teacher is a block adviser, they have a full load.
-                if ($this->isBlockAdviser($newTeacherId, $activeSchoolYear->id, $class->id)) {
-                    return back()->with('error', 'This teacher is already a block adviser and has a full load.');
-                }
+                $advisoryConflict = $this->advisoryAssignments->conflictFor(
+                    (int) $newTeacherId,
+                    (int) $activeSchoolYear->id,
+                    (int) $class->section->grade_level_id,
+                    (int) $class->id
+                );
 
-                // Check if this teacher is already assigned as adviser to any other section
-                $existingAdvisory = Classes::where('teacher_id', $newTeacherId)
-                    ->where('school_year_id', $activeSchoolYear->id)
-                    ->where('id', '!=', $class->id)
-                    ->with('section.gradeLevel')
-                    ->first();
-
-                if ($existingAdvisory) {
-                    $existingSectionName = optional($existingAdvisory->section)->name ?? 'another section';
-                    $existingGradeLabel = optional($existingAdvisory->section->gradeLevel)->name ?? 'Unknown Grade';
-
-                    return back()->withInput()->with(
-                        'error',
-                        "This teacher is already assigned as adviser to {$existingGradeLabel} - {$existingSectionName}. ".
-                            'Teachers can only be an adviser to one section.'
-                    );
-                }
-
-                // If assigning to a block section (Grades 1-3), check for existing subject loads
-                if ($gradeLevel && in_array($gradeLevel->level, [1, 2, 3])) {
-                    $hasSubjects = Schedule::where('teacher_id', $newTeacherId)
-                        ->whereHas('class', fn ($q) => $q->where('school_year_id', $activeSchoolYear->id))
-                        ->where('class_id', '!=', $class->id)
-                        ->exists();
-
-                    if ($hasSubjects) {
-                        return back()->with('error', 'This teacher has existing subject loads and cannot be a block adviser.');
-                    }
+                if ($advisoryConflict !== null) {
+                    return back()->withInput()->with('error', $advisoryConflict);
                 }
             }
 
@@ -389,7 +349,7 @@ class ClassroomSectionController extends Controller
                 'adviser' => $adviser,
                 'capacity' => $c->capacity,
                 'enrolled' => $c->enrollments->count(),
-                'rooms' => $rooms ?: '—',
+                'rooms' => $rooms ?: 'â€”',
             ];
         });
 
@@ -418,45 +378,21 @@ class ClassroomSectionController extends Controller
 
             // Load the section and grade level for restriction check and auto-schedule creation
             $class->load('section.gradeLevel');
-            $gradeLevel = $class->section->gradeLevel ?? null;
-            $gradeValue = optional($gradeLevel)->level;
+            $gradeValue = optional($class->section->gradeLevel)->level;
 
             $activeSchoolYear = SchoolYear::getActive();
             $teacherId = $validated['teacher_id'];
 
             // Teacher availability and workload checks
-            if ($this->isBlockAdviser($teacherId, $activeSchoolYear->id, $class->id)) {
-                return back()->with('error', 'This teacher is already a block adviser and cannot be assigned elsewhere.');
-            }
+            $advisoryConflict = $this->advisoryAssignments->conflictFor(
+                (int) $teacherId,
+                (int) $activeSchoolYear->id,
+                (int) $class->section->grade_level_id,
+                (int) $class->id
+            );
 
-            // Check if this teacher is already assigned as adviser to any other section
-            $existingAdvisory = Classes::where('teacher_id', $teacherId)
-                ->where('school_year_id', $activeSchoolYear->id)
-                ->where('id', '!=', $class->id)
-                ->with('section.gradeLevel')
-                ->first();
-
-            if ($existingAdvisory) {
-                $existingSectionName = optional($existingAdvisory->section)->name ?? 'another section';
-                $existingGradeLabel = optional($existingAdvisory->section->gradeLevel)->name ?? 'Unknown Grade';
-
-                return back()->withInput()->with(
-                    'error',
-                    "This teacher is already assigned as adviser to {$existingGradeLabel} - {$existingSectionName}. ".
-                        'Teachers can only be an adviser to one section.'
-                );
-            }
-
-            // If assigning to a block section, ensure teacher has no other subject loads
-            if (! is_null($gradeValue) && in_array($gradeValue, [1, 2, 3])) {
-                $hasSubjects = Schedule::where('teacher_id', $teacherId)
-                    ->whereHas('class', fn ($q) => $q->where('school_year_id', $activeSchoolYear->id))
-                    ->where('class_id', '!=', $class->id)
-                    ->exists();
-
-                if ($hasSubjects) {
-                    return back()->with('error', 'This teacher has existing subject loads and cannot be a block adviser.');
-                }
+            if ($advisoryConflict !== null) {
+                return back()->withInput()->with('error', $advisoryConflict);
             }
 
             $class->update(['teacher_id' => $validated['teacher_id']]);
@@ -585,71 +521,43 @@ class ClassroomSectionController extends Controller
             $activeSchoolYear = $this->getActiveSchoolYear();
 
             // Workload check: prevent block advisers from being assigned to other subject schedules
-            if ($this->isBlockAdviser($validated['teacher_id'], $activeSchoolYear->id)) {
+            if (Teacher::isBlockAdviser($validated['teacher_id'], $activeSchoolYear->id)) {
                 return back()->withInput()->with('error', 'This teacher is a block adviser with a full load and cannot be assigned to other subjects.');
             }
 
             // Conflict checks: ensure no overlapping schedule for this class or for the assigned teacher
             $days = array_values($validated['day_of_week']);
-            $start = $validated['start_time'];
-            $end = $validated['end_time'];
             $assignedTeacherId = $validated['teacher_id'];
 
             // Check for conflicts within the same class
-            $classConflicts = $class->schedules()->where(function ($q) use ($days) {
-                foreach ($days as $i => $day) {
-                    if ($i === 0) {
-                        $q->whereJsonContains('day_of_week', $day);
-                    } else {
-                        $q->orWhereJsonContains('day_of_week', $day);
-                    }
-                }
-            })->where(function ($q) use ($start, $end) {
-                // overlap if existing.start < new.end AND existing.end > new.start
-                $q->whereTime('start_time', '<', $end)->whereTime('end_time', '>', $start);
-            })->first();
+            $classConflicts = $this->scheduleConflicts->findClassConflict(
+                (int) $class->id,
+                $days,
+                $validated['start_time'],
+                $validated['end_time']
+            );
 
             if ($classConflicts) {
-                $conflictDays = $classConflicts->day_of_week;
-                $conflictLabel = is_array($conflictDays) ? implode(',', $conflictDays) : $conflictDays;
-                $conflictMsg = sprintf(
-                    'Schedule conflicts with existing class schedule: %s (%s) %s - %s',
-                    optional($classConflicts->subject)->name ?? 'Subject',
-                    $conflictLabel,
-                    optional($classConflicts->start_time)?->format('g:i A') ?? $classConflicts->start_time,
-                    optional($classConflicts->end_time)?->format('g:i A') ?? $classConflicts->end_time
-                );
-
-                return back()->withInput()->with('error', $conflictMsg);
+                return back()->withInput()
+                    ->with('error', 'Schedule conflicts with existing class schedule: '
+                        .$this->scheduleConflicts->describeConflict($classConflicts));
             }
 
             // Check conflicts for the assigned teacher across any class
-            $teacherConflicts = Schedule::where('teacher_id', $assignedTeacherId)
-                ->where(function ($q) use ($days) {
-                    foreach ($days as $i => $day) {
-                        if ($i === 0) {
-                            $q->whereJsonContains('day_of_week', $day);
-                        } else {
-                            $q->orWhereJsonContains('day_of_week', $day);
-                        }
-                    }
-                })->where(function ($q) use ($start, $end) {
-                    $q->whereTime('start_time', '<', $end)->whereTime('end_time', '>', $start);
-                })->with('class.section', 'subject')->first();
+            $teacherConflicts = $this->scheduleConflicts->findTeacherConflict(
+                (int) $assignedTeacherId,
+                $days,
+                $validated['start_time'],
+                $validated['end_time']
+            );
 
             if ($teacherConflicts) {
-                $conflictDays = $teacherConflicts->day_of_week;
-                $conflictLabel = is_array($conflictDays) ? implode(',', $conflictDays) : $conflictDays;
-                $conflictMsg = sprintf(
-                    'Assigned teacher has a conflicting schedule: %s (%s) %s - %s (Class: %s)',
-                    optional($teacherConflicts->subject)->name ?? 'Subject',
-                    $conflictLabel,
-                    optional($teacherConflicts->start_time)?->format('g:i A') ?? $teacherConflicts->start_time,
-                    optional($teacherConflicts->end_time)?->format('g:i A') ?? $teacherConflicts->end_time,
-                    optional($teacherConflicts->class->section)->name ?? 'Class'
-                );
-
-                return back()->withInput()->with('error', $conflictMsg);
+                return back()->withInput()
+                    ->with('error', 'Assigned teacher has a conflicting schedule: '
+                        .$this->scheduleConflicts->describeConflict(
+                            $teacherConflicts,
+                            '(Class: '.($teacherConflicts->class->section->name ?? 'Class').')'
+                        ));
             }
 
             Schedule::create($validated);
@@ -706,7 +614,6 @@ class ClassroomSectionController extends Controller
             'guardian_phone' => 'nullable|string|max:25',
             'guardian_relationship' => 'required|in:parent,sibling,relative,guardian',
         ]);
-        $useExistingGuardian = (bool) ($validated['use_existing_guardian'] ?? false);
         try {
             // Optional: prevent over-capacity
             if ($class->enrollments()->count() >= $class->capacity) {
@@ -730,131 +637,26 @@ class ClassroomSectionController extends Controller
                 return back()->with('error', 'Selected class is not in the active school year.')->with('error_form', 'enroll');
             }
 
-            $plainPassword = '12345678';
-            $guardianUser = null;
-            $guardianUserWasCreated = false;
-            $connectedStudentName = null;
-            $guardianEmail = $validated['guardian_email'] ?? null;
-
-            if ($useExistingGuardian && empty($validated['guardian_id'])) {
-                return back()
-                    ->withInput()
-                    ->withErrors([
-                        'guardian_email' => 'Select an existing guardian from the dropdown first.',
-                    ]);
-            }
-
-            if (! $useExistingGuardian && ! empty($guardianEmail)) {
-                $existingGuardianUser = User::query()
-                    ->where('email', $guardianEmail)
-                    ->with('guardian')
-                    ->first();
-
-                if ($existingGuardianUser) {
-                    return back()
-                        ->withInput()
-                        ->withErrors([
-                            'guardian_email' => 'Guardian email already exists. Enable "Use Existing Guardian", select from dropdown, then continue.',
-                        ]);
-                }
-            }
-
-            DB::transaction(function () use (
+            $outcome = $this->studentEnrollment->enrollNewStudent(
                 $validated,
-                $class,
-                $plainPassword,
-                $useExistingGuardian,
-                &$guardianUser,
-                &$guardianUserWasCreated,
-                &$connectedStudentName
-            ) {
-                if ($useExistingGuardian) {
-                    $guardian = Guardian::query()
-                        ->with([
-                            'user',
-                            'students:id,guardian_id,first_name,last_name',
-                        ])
-                        ->findOrFail((int) $validated['guardian_id']);
-
-                    $guardianUser = $guardian->user;
-                    if (! $guardianUser) {
-                        throw new \RuntimeException('Guardian account is incomplete. Missing user profile.');
-                    }
-
-                    $connectedStudent = $guardian->students->first();
-                    if ($connectedStudent) {
-                        $connectedStudentName = trim($connectedStudent->first_name.' '.$connectedStudent->last_name);
-                    }
-
-                    $guardianUser->update([
-                        'first_name' => $validated['guardian_first_name'],
-                        'last_name' => $validated['guardian_last_name'],
-                    ]);
-
-                    $guardian->update([
-                        'phone' => $validated['guardian_phone'] ?? $guardian->phone,
-                        'relationship' => $validated['guardian_relationship'],
-                    ]);
-                } else {
-                    $guardianUser = User::create([
-                        'first_name' => $validated['guardian_first_name'],
-                        'last_name' => $validated['guardian_last_name'],
-                        'email' => $validated['guardian_email'] ?? null,
-                        'password' => Hash::make($plainPassword),
-                        'role_id' => 3,
-                    ]);
-                    $guardianUserWasCreated = true;
-
-                    $guardian = Guardian::create([
-                        'user_id' => $guardianUser->id,
-                        'phone' => $validated['guardian_phone'] ?? null,
-                        'relationship' => $validated['guardian_relationship'],
+                function (Guardian $guardian, Student $student) use ($class, $validated) {
+                    (new StudentProfileService)->createEnrollmentWithProfile([
+                        'student_id' => $student->id,
+                        'class_id' => $class->id,
+                        'school_year_id' => $class->school_year_id,
+                        'teacher_id' => $class->teacher_id,
+                        'enrolled_by_user_id' => Auth::id(),
+                        'status' => $validated['status'] ?? 'enrolled',
                     ]);
                 }
-
-                $student = Student::create([
-                    'student_id' => Student::generateStudentId(),
-                    'lrn' => $validated['lrn'] ?? null,
-                    'first_name' => $validated['first_name'],
-                    'last_name' => $validated['last_name'],
-                    'gender' => $validated['gender'],
-                    'birthdate' => $validated['birthdate'],
-                    'address' => $validated['address'] ?? null,
-                    'distance_km' => $validated['distance_km'] ?? null,
-                    'transportation' => $validated['transportation'] ?? null,
-                    'family_income' => $validated['family_income'] ?? null,
-                    'guardian_id' => $guardian->id,
-                    'enrollment_date' => now(),
-                ]);
-
-                // Create enrollment with linked student profile
-                $profileService = new StudentProfileService;
-                $profileService->createEnrollmentWithProfile([
-                    'student_id' => $student->id,
-                    'class_id' => $class->id,
-                    'school_year_id' => $class->school_year_id,
-                    'teacher_id' => $class->teacher_id,
-                    'enrolled_by_user_id' => Auth::id(),
-                    'status' => $validated['status'] ?? 'enrolled',
-                ]);
-            });
-
-            // Send email AFTER the DB transaction to avoid sending within a transaction
-            if ($guardianUser && $guardianUserWasCreated && ! empty($guardianUser->email)) {
-                Mail::to($guardianUser->email)->queue(new \App\Mail\WelcomeEmail($guardianUser, $plainPassword));
-            }
+            );
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->validator)->withInput()->with('error_form', 'enroll');
         } catch (\Throwable $throwable) {
             return back()->withInput()->with('error', 'Failed to add student: '.$throwable->getMessage());
         }
 
-        $successMessage = 'Student enrolled successfully.';
-        if ($useExistingGuardian) {
-            if ($connectedStudentName) {
-                $successMessage .= " Connected to student {$connectedStudentName}; existing credentials were used.";
-            } else {
-                $successMessage .= ' Existing guardian credentials were used.';
-            }
-        }
+        $successMessage = 'Student enrolled successfully.'.$outcome->guardianReuseSuffix();
 
         return redirect()->route('admin.sections.manage', $class->section)->with('success', $successMessage);
     }
@@ -980,6 +782,8 @@ class ClassroomSectionController extends Controller
 
         try {
             DB::transaction(function () use ($validated, $student, $guardian, $guardianUser) {
+                $welcomeEmailPassword = null;
+
                 if ($guardianUser) {
                     $guardianUser->update([
                         'first_name' => $validated['guardian_first_name'],
@@ -987,28 +791,32 @@ class ClassroomSectionController extends Controller
                         'email' => array_key_exists('guardian_email', $validated) ? $validated['guardian_email'] : $guardianUser->email,
                     ]);
                 } else {
-                    $guardianUser = User::create([
+                    $guardianUser = User::createWithRole([
                         'first_name' => $validated['guardian_first_name'],
                         'last_name' => $validated['guardian_last_name'],
                         'email' => $validated['guardian_email'] ?? null,
-                        'password' => Hash::make(12345678),
-                        'role_id' => 3,
-                    ]);
+                        'password' => Hash::make(StudentEnrollmentService::GUARDIAN_INITIAL_PASSWORD),
+                    ], Roles::GUARDIAN);
+                    $welcomeEmailPassword = StudentEnrollmentService::GUARDIAN_INITIAL_PASSWORD;
                 }
-                $plainPassword = '12345678';
+
                 if ($guardian) {
                     $guardian->update([
                         'phone' => array_key_exists('guardian_phone', $validated) ? $validated['guardian_phone'] : $guardian->phone,
                         'relationship' => $validated['guardian_relationship'],
                     ]);
-                    Mail::to($guardianUser->email)->queue(new WelcomeEmail($guardianUser, $plainPassword));
-
                 } else {
                     $guardian = Guardian::create([
                         'user_id' => $guardianUser->id,
                         'phone' => $validated['guardian_phone'] ?? null,
                         'relationship' => $validated['guardian_relationship'],
                     ]);
+                }
+
+                // Welcome credentials are only sent when a brand new guardian
+                // account is created â€” never on routine contact updates.
+                if ($welcomeEmailPassword !== null && $guardianUser->email) {
+                    Mail::to($guardianUser->email)->queue(new WelcomeEmail($guardianUser, $welcomeEmailPassword));
                 }
 
                 $student->update([
@@ -1074,22 +882,6 @@ class ClassroomSectionController extends Controller
     }
 
     /**
-     * Placeholder for adding a subject to a section.
-     */
-    public function addSubject(Request $request, Section $section)
-    {
-        return back()->with('error', 'Subject assignment per section is not yet implemented.');
-    }
-
-    /**
-     * Placeholder for removing a subject from a section.
-     */
-    public function removeSubject(Section $section, Subject $subject)
-    {
-        return back()->with('error', 'Subject assignment per section is not yet implemented.');
-    }
-
-    /**
      * Rename the section.
      */
     public function renameSection(Request $request, Section $section)
@@ -1136,22 +928,6 @@ class ClassroomSectionController extends Controller
             'section' => $section->load('gradeLevel'),
             'schedules' => $class->schedules,
         ]);
-    }
-
-    /**
-     * Check if a teacher is an adviser of a block section (Grades 1-3).
-     */
-    private function isBlockAdviser(int $teacherId, int $schoolYearId, ?int $ignoreClassId = null): bool
-    {
-        return Classes::where('teacher_id', $teacherId)
-            ->where('school_year_id', $schoolYearId)
-            ->when($ignoreClassId, function ($query) use ($ignoreClassId) {
-                $query->where('id', '!=', $ignoreClassId);
-            })
-            ->whereHas('section.gradeLevel', function ($query) {
-                $query->whereIn('level', [1, 2, 3]);
-            })
-            ->exists();
     }
 
     /**

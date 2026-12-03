@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Support\Quarters;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\ToCollection;
 
@@ -57,16 +58,6 @@ class ClassRecordImport implements ToCollection
     ];
 
     /**
-     * A map for quarter names to their numeric values.
-     */
-    private array $quarterMap = [
-        'FIRST QUARTER' => 1,
-        'SECOND QUARTER' => 2,
-        'THIRD QUARTER' => 3,
-        'FOURTH QUARTER' => 4,
-    ];
-
-    /**
      * This method processes the entire sheet.
      */
     public function collection(Collection $rows)
@@ -76,7 +67,6 @@ class ClassRecordImport implements ToCollection
 
         // Get the list of headers we need to find.
         $headersToFind = array_keys($this->headerMap);
-        $quartersToFind = array_keys($this->quarterMap);
 
         // Loop through each row in the Excel sheet.
         foreach ($rows as $rowIndex => $row) {
@@ -133,9 +123,10 @@ class ClassRecordImport implements ToCollection
                     continue;
                 }
 
-                // Check if the cell contains a quarter name.
-                if (in_array($cleanedCellValue, $quartersToFind)) {
-                    $this->headerData['quarter'] = $this->quarterMap[$cleanedCellValue];
+                // Check if the cell names a quarter (any supported spelling).
+                $cellQuarter = Quarters::tryFromValue($cleanedCellValue);
+                if ($cellQuarter !== null) {
+                    $this->headerData['quarter'] = $cellQuarter;
 
                     // Continue to the next cell, as we've found what we need.
                     continue;

@@ -18,7 +18,7 @@ class MaintenanceModePageTest extends TestCase
 
             $response->assertStatus(503);
             $response->assertSee('System Maintenance');
-            $response->assertSee('Please check back shortly.');
+            $response->assertSee('back online shortly');
         } finally {
             Artisan::call('up');
         }

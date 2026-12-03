@@ -5,13 +5,10 @@ namespace Tests\Feature\Admin;
 use App\Models\Role;
 use App\Models\SchoolYear;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class AdminEnrollmentExportRoutesTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private User $admin;
 
     private SchoolYear $schoolYear;

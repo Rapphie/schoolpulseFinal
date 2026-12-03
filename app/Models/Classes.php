@@ -34,11 +34,6 @@ class Classes extends Model
         return $this->belongsTo(Section::class);
     }
 
-    public function sections(): BelongsTo
-    {
-        return $this->belongsTo(Section::class);
-    }
-
     public function schoolYear(): BelongsTo
     {
         return $this->belongsTo(SchoolYear::class, 'school_year_id');
@@ -67,10 +62,5 @@ class Classes extends Model
     public function students(): BelongsToMany
     {
         return $this->belongsToMany(Student::class, 'enrollments', 'class_id', 'student_id');
-    }
-
-    public function subject(): BelongsTo
-    {
-        return $this->belongsTo(Subject::class);
     }
 }

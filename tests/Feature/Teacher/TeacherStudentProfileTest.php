@@ -2,21 +2,22 @@
 
 namespace Tests\Feature\Teacher;
 
+use App\Models\Classes;
+use App\Models\Enrollment;
 use App\Models\GradeLevel;
 use App\Models\Guardian;
 use App\Models\Role;
+use App\Models\SchoolYear;
+use App\Models\Section;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class TeacherStudentProfileTest extends TestCase
 {
-    use DatabaseTransactions;
-
     public function test_teacher_student_profile_creation_validates_duplicate_guardian_email(): void
     {
         [$teacher, $teacherUser] = $this->createTeacherUser();
@@ -82,6 +83,7 @@ class TeacherStudentProfileTest extends TestCase
             'guardian_id' => $guardian->id,
             'enrollment_date' => now(),
         ]);
+        $this->enrollStudentInTeacherClass($student, $teacher);
 
         $response = $this->actingAs($teacherUser)
             ->put(route('teacher.students.update', $student), [
@@ -109,6 +111,41 @@ class TeacherStudentProfileTest extends TestCase
 
         $this->assertNull($guardianUser->email);
         $this->assertNull($guardian->phone);
+    }
+
+    /**
+     * Enroll a student in a class advised by the test teacher so the
+     * student-access policy recognizes the relationship.
+     */
+    private function enrollStudentInTeacherClass(Student $student, Teacher $teacher): void
+    {
+        $gradeLevel = GradeLevel::create([
+            'name' => 'Grade '.random_int(1, 6),
+            'level' => random_int(1, 6),
+            'description' => 'Profile test grade level',
+        ]);
+
+        $section = Section::create([
+            'name' => 'PROF-'.strtoupper(Str::random(4)),
+            'grade_level_id' => $gradeLevel->id,
+            'description' => 'Profile test section',
+        ]);
+
+        $class = Classes::create([
+            'section_id' => $section->id,
+            'school_year_id' => SchoolYear::getRealActive()->id,
+            'teacher_id' => $teacher->id,
+            'capacity' => 30,
+        ]);
+
+        Enrollment::create([
+            'student_id' => $student->id,
+            'class_id' => $class->id,
+            'school_year_id' => $class->school_year_id,
+            'teacher_id' => $teacher->id,
+            'enrollment_date' => now()->toDateString(),
+            'status' => 'enrolled',
+        ]);
     }
 
     /**

@@ -8,6 +8,8 @@ use App\Models\Grade;
 use App\Models\Guardian;
 use App\Models\SchoolYear;
 use App\Models\Student;
+use App\Support\GradeEvaluation;
+use App\Support\Quarters;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
@@ -24,86 +26,36 @@ class GuardianService
      */
     public function quarterLabels(): array
     {
-        return [
-            1 => '1st Quarter',
-            2 => '2nd Quarter',
-            3 => '3rd Quarter',
-            4 => '4th Quarter',
-        ];
+        return Quarters::labels();
     }
 
     /**
-     * @return array<int, string>
+     * @return list<string>
      */
     public function quarterSearchValues(int $quarterNumber): array
     {
-        $labels = $this->quarterLabels();
-        $wordLabels = [
-            1 => 'FIRST QUARTER',
-            2 => 'SECOND QUARTER',
-            3 => 'THIRD QUARTER',
-            4 => 'FOURTH QUARTER',
-        ];
-
-        return array_values(array_unique([
-            (string) $quarterNumber,
-            'Q'.$quarterNumber,
-            $labels[$quarterNumber] ?? '',
-            $wordLabels[$quarterNumber] ?? '',
-        ]));
+        return Quarters::searchValues($quarterNumber);
     }
 
     public function quarterNumberFromValue(?string $value): int
     {
-        if ($value === null) {
-            return 1;
-        }
-
-        $labels = $this->quarterLabels();
-        $numeric = (int) filter_var($value, FILTER_SANITIZE_NUMBER_INT);
-        if ($numeric >= 1 && $numeric <= count($labels)) {
-            return $numeric;
-        }
-
-        $normalized = strtoupper(trim($value));
-        $map = [
-            'FIRST QUARTER' => 1,
-            'SECOND QUARTER' => 2,
-            'THIRD QUARTER' => 3,
-            'FOURTH QUARTER' => 4,
-            'Q1' => 1,
-            'Q2' => 2,
-            'Q3' => 3,
-            'Q4' => 4,
-            '1ST QUARTER' => 1,
-            '2ND QUARTER' => 2,
-            '3RD QUARTER' => 3,
-            '4TH QUARTER' => 4,
-        ];
-
-        return $map[$normalized] ?? 1;
+        return Quarters::fromValue($value);
     }
 
     public function normalizeQuarterLabel(?string $value): string
     {
-        $labels = $this->quarterLabels();
-
         if ($value === null || trim($value) === '') {
-            return $labels[1];
+            return Quarters::label(Quarters::MIN);
         }
 
-        $quarterNumber = $this->quarterNumberFromValue($value);
+        $quarter = Quarters::tryFromValue($value);
 
-        return $labels[$quarterNumber] ?? trim($value);
+        return $quarter !== null ? Quarters::label($quarter) : trim($value);
     }
 
     public function gradeRemark(?float $grade): string
     {
-        if ($grade === null) {
-            return 'No Grade';
-        }
-
-        return $grade >= 75 ? 'Passed' : 'Failed';
+        return GradeEvaluation::remark($grade, 'No Grade');
     }
 
     public function guardianStudents(Guardian $guardian): EloquentCollection

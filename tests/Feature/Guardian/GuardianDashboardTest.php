@@ -19,15 +19,12 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
 
 class GuardianDashboardTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private User $guardianUser;
 
     private Guardian $guardian;

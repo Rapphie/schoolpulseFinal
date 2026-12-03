@@ -11,6 +11,7 @@ use App\Models\LLCItem;
 use App\Models\Schedule;
 use App\Models\SchoolYear;
 use App\Models\Section;
+use App\Support\Quarters;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -380,11 +381,6 @@ class LeastLearnedController extends Controller
 
     private function quarterOptions(): array
     {
-        return [
-            1 => '1st Quarter',
-            2 => '2nd Quarter',
-            3 => '3rd Quarter',
-            4 => '4th Quarter',
-        ];
+        return Quarters::labels();
     }
 }

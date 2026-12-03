@@ -10,10 +10,10 @@ use App\Models\GradeLevel;
 use App\Models\Schedule;
 use App\Models\SchoolYear;
 use App\Models\Section;
-use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Support\Roles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -26,14 +26,6 @@ class TeacherController extends Controller
     /**
      * Display a listing of teachers.
      */
-    public function classes()
-    {
-        $classes = Section::all();
-        $students = Student::all();
-
-        return view('teacher.classes.view', compact('classes', 'students'));
-    }
-
     public function index()
     {
         // Fetch all teachers and eagerly load the relationships needed by the view.
@@ -130,15 +122,14 @@ class TeacherController extends Controller
         try {
             $password = strtolower($validated['first_name']).strtolower(substr($validated['last_name'], 0, 1)).date('Y');
 
-            // Create user first
-            $user = User::create([
+            // Create user first (role is assigned explicitly, not mass-assignable)
+            $user = User::createWithRole([
                 'first_name' => $validated['first_name'],
                 'last_name' => $validated['last_name'],
                 'email' => $validated['email'],
                 'password' => Hash::make($password),
                 'profile_picture' => $request->hasFile('profile_picture') ? $request->file('profile_picture')->store('teachers/profile-pictures', 'public') : null,
-                'role_id' => 2,
-            ]);
+            ], Roles::TEACHER);
 
             // Create teacher record associated with the user
             $teacher = $user->teacher()->create([
@@ -359,88 +350,5 @@ class TeacherController extends Controller
 
         return redirect()->route('admin.teachers.index')
             ->with('success', 'Teacher deleted successfully.');
-    }
-
-    /**
-     * Upload a document for the teacher.
-     */
-    public function uploadDocument(Request $request, User $teacher)
-    {
-        // $this->authorize('update', $teacher);
-
-        // $validated = $request->validate([
-        //     'document' => 'required|file|mimes:pdf,doc,docx|max:5120',
-        //     'title' => 'required|string|max:255',
-        //     'description' => 'nullable|string',
-        // ]);
-
-        // $path = $request->file('document')->store('teachers/documents', 'public');
-
-        // $document = $teacher->documents()->create([
-        //     'title' => $validated['title'],
-        //     'description' => $validated['description'],
-        //     'file_path' => $path,
-        //     'file_type' => $request->file('document')->getClientOriginalExtension(),
-        //     'file_size' => $request->file('document')->getSize(),
-        // ]);
-
-        // return response()->json([
-        //     'success' => true,
-        //     'document' => $document,
-        //     'message' => 'Document uploaded successfully.'
-        // ]);
-    }
-
-    /**
-     * Delete a teacher's document.
-     */
-    public function deleteDocument($documentId)
-    {
-        // Implementation depends on your Document model and relationships
-        // This is a placeholder implementation
-        // $document = \App\Models\Document::findOrFail($documentId);
-        // $this->authorize('delete', $document);
-
-        // Storage::disk('public')->delete($document->file_path);
-        // $document->delete();
-
-        // return response()->json([
-        //     'success' => true,
-        //     'message' => 'Document deleted successfully.'
-        // ]);
-    }
-
-    /**
-     * Update teacher status (active/inactive).
-     */
-    public function updateStatus(Request $request, User $teacher)
-    {
-        // $this->authorize('update', $teacher);
-
-        // $validated = $request->validate([
-        //     'is_active' => 'required|boolean',
-        // ]);
-
-        // $teacher->update(['is_active' => $validated['is_active']]);
-
-        // $status = $validated['is_active'] ? 'activated' : 'deactivated';
-
-        // return response()->json([
-        //     'success' => true,
-        //     'message' => "Teacher account has been {$status} successfully."
-        // ]);
-    }
-
-    public function getSubjectsBySection(Request $request, Section $section)
-    {
-        // Validate the section
-        if (! $section) {
-            return response()->json(['error' => 'Section not found'], 404);
-        }
-
-        // Get subjects associated with the section
-        $subjects = $section->subjects;
-
-        return response()->json($subjects);
     }
 }

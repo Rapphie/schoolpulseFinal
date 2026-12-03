@@ -12,13 +12,10 @@ use App\Models\Section;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class AdminScheduleFormRegressionTest extends TestCase
 {
-    use DatabaseTransactions;
-
     public function test_manage_edit_schedule_modal_includes_class_id_hidden_input(): void
     {
         $this->withoutVite();

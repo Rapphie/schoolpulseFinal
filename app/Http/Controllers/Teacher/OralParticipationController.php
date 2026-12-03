@@ -199,6 +199,8 @@ class OralParticipationController extends Controller
      */
     public function saveScores(Request $request, Classes $class)
     {
+        abort_unless($request->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
+
         try {
             $validated = $request->validate([
                 'scores' => 'required|array',
@@ -295,6 +297,8 @@ class OralParticipationController extends Controller
      */
     public function updateMaxScore(Request $request, Classes $class)
     {
+        abort_unless($request->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
+
         $request->validate([
             'subject_id' => 'required|exists:subjects,id',
             'quarter' => 'required|integer|in:1,2,3,4',
@@ -339,27 +343,6 @@ class OralParticipationController extends Controller
             'max_score' => $assessment->max_score,
             'assessment_id' => $assessment->id,
         ]);
-    }
-
-    /**
-     * Get oral participation assessments (Performance Task 1) for each quarter.
-     * Performance Task 1 is identified by being the first performance_tasks type assessment
-     * for each quarter when ordered by assessment_date and id.
-     */
-    private function getOralParticipationAssessments(Classes $class, Subject $subject)
-    {
-        $assessments = collect();
-
-        for ($quarter = 1; $quarter <= 4; $quarter++) {
-            $assessment = $this->findOrMigrateOralParticipation($class->id, $subject->id, $quarter);
-
-            if ($assessment) {
-                $assessment->load('scores');
-                $assessments->put($quarter, $assessment);
-            }
-        }
-
-        return $assessments;
     }
 
     /**
@@ -517,6 +500,8 @@ class OralParticipationController extends Controller
      */
     public function quickSave(Request $request, Classes $class)
     {
+        abort_unless($request->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
+
         try {
             $request->validate([
                 'subject_id' => 'required|exists:subjects,id',
@@ -646,6 +631,8 @@ class OralParticipationController extends Controller
      */
     public function appendScores(Request $request, Classes $class)
     {
+        abort_unless($request->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
+
         try {
             $request->validate([
                 'subject_id' => 'required|exists:subjects,id',
@@ -767,6 +754,8 @@ class OralParticipationController extends Controller
      */
     public function getSessionScores(Classes $class, Assessment $assessment)
     {
+        abort_unless(request()->user()->can('access', $class), 403, 'You do not advise or teach a subject in this class.');
+
         // Verify this assessment belongs to this class and is oral participation
         if ($assessment->class_id !== $class->id || $assessment->type !== 'oral_participation') {
             return response()->json(['error' => 'Invalid session'], 404);

@@ -22,15 +22,12 @@ use App\Models\StudentProfile;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class RoleViewCoverageTest extends TestCase
 {
-    use DatabaseTransactions;
-
     private User $adminUser;
 
     private User $teacherUser;

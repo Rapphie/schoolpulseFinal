@@ -3,17 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Imports\ReportCardImport;
-use App\Models\Classes;
 use App\Models\Grade;
 use App\Models\GradeLevel;
-use App\Models\SchoolYear;
 use App\Models\Section;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ReportCardController extends Controller
@@ -162,86 +159,5 @@ class ReportCardController extends Controller
 
             return back()->with('error', 'Error saving data: '.$e->getMessage());
         }
-    }
-
-    public function getStudentsBySection(Section $section)
-    {
-        $activeSchoolYear = SchoolYear::where('is_active', true)->firstOrFail();
-        dd($activeSchoolYear);
-        // Find the specific class instance associated with the section for the active school year
-        $class = Classes::where('id', $section->id)
-            ->where('school_year_id', $activeSchoolYear->id)
-            ->first();
-
-        // If no class is found for that section in the current year, return no students
-        if (! $class) {
-            return response()->json([]);
-        }
-
-        // Get students who are enrolled in that specific class
-        $students = Student::whereHas('enrollments', function ($query) use ($class) {
-            $query->where('class_id', $class->id);
-        })->orderBy('last_name', 'asc')->get();
-
-        // Format the data as expected by the DataTable in the view
-        $studentData = $students->map(function ($student) {
-            return [
-                'student_id' => $student->student_id,
-                'student_name' => $student->last_name.', '.$student->first_name,
-                'gender' => ucfirst($student->gender),
-            ];
-        });
-
-        return response()->json($studentData);
-    }
-
-    public function getGradesForSection(Section $section)
-    {
-        // Fetch all grade records for students in the given section
-        $grades = \App\Models\Grade::whereHas('student', function ($query) use ($section) {
-            $query->where('section_id', $section->id);
-        })
-            ->with('student') // Eager load student details
-            ->get();
-
-        // Group the flat collection by student_id
-        $groupedByStudent = $grades->groupBy('student_id');
-
-        $formattedData = [];
-
-        // Process each student's group of grades
-        foreach ($groupedByStudent as $studentId => $studentGrades) {
-            $student = $studentGrades->first()->student;
-            if (! $student) {
-                continue;
-            }
-
-            // Create a map of this student's grades ('1' => 85, '2' => 88, etc.)
-            $quarterlyGrades = $studentGrades->keyBy('quarter')->map(fn ($g) => $g->grade);
-
-            $formattedData[] = [
-                'gender' => $student->gender,
-                'student_name' => $student->last_name.', '.$student->first_name,
-                'grades' => [
-                    '1' => $quarterlyGrades->get('1'),
-                    '2' => $quarterlyGrades->get('2'),
-                    '3' => $quarterlyGrades->get('3'),
-                    '4' => $quarterlyGrades->get('4'),
-                ],
-                'student_id' => $studentId,
-            ];
-        }
-
-        // Sort the final results alphabetically by student name
-        usort($formattedData, fn ($a, $b) => strcmp($a['student_name'], $b['student_name']));
-
-        return response()->json($formattedData);
-    }
-
-    public function showReportCard(): \Illuminate\View\View
-    {
-
-        // Return the view, passing the student data to it
-        return view('template.report-card');
     }
 }
