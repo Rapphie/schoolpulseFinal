@@ -178,13 +178,27 @@ Still open:
 
 ## Remaining backlog (post-phases)
 
-- [ ] `StudentFeaturesService`: merge single-vs-batch feature computation
-      (`computeFeaturesVector` vs `computeBatchFeaturesForStudents`); use SQL
-      `AVG` in `avgScoreBetween`; chunked snapshot persistence.
-- [ ] Convert remaining inline validation to FormRequests.
+- [x] **`StudentFeaturesService` merged (round 29).** Single-student
+      computation delegates to the batch path, so there is one aggregate
+      implementation; `buildFeatureVector()` is the single 12-float model
+      contract assembly point; dead `avgScoreBetween()` PHP averaging
+      removed. `StudentFeaturesServiceTest` covers single==batch, values,
+      column order, and snapshot persistence.
+- [x] **Status constants (round 29).** `Attendance`, `Enrollment`,
+      `StudentProfile`, `StudentIntervention` expose `STATUS_*` constants +
+      `STATUSES`; validation rules/defaults/scopes reference them;
+      `StatusConstantsTest` diffs the lists against the live DB enums.
+- [ ] Convert remaining inline validation to FormRequests (round 29
+      extracted `StoreTeacherRequest`/`UpdateTeacherRequest` and
+      `StoreGradeLevelRequest`/`UpdateGradeLevelRequest`; ~45 `validate()`
+      calls remain in ClassroomSectionController, AssessmentController,
+      OralParticipationController, EnrollmentController, ScheduleController,
+      attendance/student/analytics controllers).
 - [ ] File-import endpoint scoping.
 - [ ] Remaining N+1 cleanups listed under Phase 4.
-- [ ] Status enums (Phase 7 leftover).
+- [ ] Move admin-view/session logic out of the `SchoolYear` model.
+- [ ] Guardian password policy: per-account generated credentials and no
+      plaintext passwords on queued mailables.
 - [ ] Optional: migrate vendor CSS (Font Awesome/DataTables/FullCalendar)
       into the bundle (kept static for webfont path simplicity).
 

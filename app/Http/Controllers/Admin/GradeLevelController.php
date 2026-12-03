@@ -3,13 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreGradeLevelRequest;
+use App\Http\Requests\Admin\UpdateGradeLevelRequest;
 use App\Models\Classes;
 use App\Models\GradeLevel;
 use App\Models\GradeLevelSubject;
 use App\Models\SchoolYear;
 use App\Models\Section;
 use App\Models\Subject;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -28,22 +29,16 @@ class GradeLevelController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreGradeLevelRequest $request)
     {
         $activeSchoolYear = SchoolYear::getActive();
         if (! $activeSchoolYear) {
             return back()->with('error', 'Cannot create grade level because no school year is active.');
         }
 
-        $validatedGrade = $request->validate([
-            'name' => 'required|string|max:255|unique:grade_levels,name',
-            'level' => 'required|integer|min:1|unique:grade_levels,level',
-        ]);
-
-        $validatedSections = $request->validate([
-            'sections' => 'nullable|array|min:1',
-            'sections.*' => 'nullable|string|max:255',
-        ]);
+        $validated = $request->validated();
+        $validatedGrade = ['name' => $validated['name'], 'level' => $validated['level']];
+        $validatedSections = ['sections' => $validated['sections'] ?? []];
 
         try {
             $sectionNames = collect($validatedSections['sections'] ?? [])
@@ -160,14 +155,9 @@ class GradeLevelController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, GradeLevel $gradeLevel)
+    public function update(UpdateGradeLevelRequest $request, GradeLevel $gradeLevel)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:grade_levels,name,'.$gradeLevel->id,
-            'level' => 'required|integer|min:1|max:12|unique:grade_levels,level,'.$gradeLevel->id,
-            'description' => 'nullable|string',
-            'is_active' => 'sometimes|boolean',
-        ]);
+        $validated = $request->validated();
 
         $gradeLevel->update($validated);
 

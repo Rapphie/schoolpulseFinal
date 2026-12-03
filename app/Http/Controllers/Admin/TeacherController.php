@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreTeacherRequest;
+use App\Http\Requests\Admin\UpdateTeacherRequest;
 use App\Mail\WelcomeEmail;
 use App\Mail\WelcomeEmailForUpdatedEmail;
 use App\Models\Classes;
@@ -14,12 +16,10 @@ use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Support\Roles;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 
 class TeacherController extends Controller
 {
@@ -86,7 +86,7 @@ class TeacherController extends Controller
     /**
      * Store a newly created teacher in storage.
      */
-    public function store(Request $request)
+    public function store(StoreTeacherRequest $request)
     {
         $activeSchoolYear = SchoolYear::getActive();
 
@@ -96,20 +96,7 @@ class TeacherController extends Controller
                 ->with('error', 'Please set an active school year before assigning advisory classes.');
         }
 
-        $validated = $request->validate([
-            'first_name' => 'required|string|max:255',
-            'last_name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
-            'phone' => 'nullable|string|max:20',
-            'gender' => 'required|in:male,female,other',
-            'date_of_birth' => 'nullable|date',
-            'address' => 'nullable|string',
-            'qualification' => 'nullable|string',
-            'status' => 'nullable|in:active,on-leave,inactive',
-            'section_ids' => 'nullable|array',
-            'section_ids.*' => 'nullable|integer|exists:sections,id',
-            'profile_picture' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-        ]);
+        $validated = $request->validated();
 
         $sectionIds = collect($validated['section_ids'] ?? [])
             ->filter()
@@ -250,27 +237,9 @@ class TeacherController extends Controller
     /**
      * Update the specified teacher in storage.
      */
-    public function update(Request $request, User $teacher)
+    public function update(UpdateTeacherRequest $request, User $teacher)
     {
-        $validated = $request->validate([
-            'first_name' => 'required|string|max:255',
-            'last_name' => 'required|string|max:255',
-            'email' => [
-                'required',
-                'string',
-                'email',
-                'max:255',
-                Rule::unique('users')->ignore($teacher->id),
-            ],
-            'phone' => 'nullable|string|max:20',
-            'password' => 'nullable|string|min:8|confirmed',
-            'gender' => 'nullable|in:male,female,other',
-            'date_of_birth' => 'nullable|date',
-            'address' => 'nullable|string',
-            'qualification' => 'nullable|string',
-            'status' => 'nullable|in:active,on-leave,inactive',
-            'profile_picture' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-        ]);
+        $validated = $request->validated();
         $oldTeacherEmail = $teacher->email;
         DB::beginTransaction();
         try {
