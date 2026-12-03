@@ -2,16 +2,17 @@
 
 namespace App\Models;
 
+use App\Support\AdminViewSchoolYear;
 use App\Support\DateRange;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\Auth;
 
 class SchoolYear extends Model
 {
-    public const ADMIN_VIEW_SCHOOL_YEAR_SESSION_KEY = 'admin_view_school_year_id';
+    /** @deprecated Use AdminViewSchoolYear::SESSION_KEY. Kept as an alias for callers/tests. */
+    public const ADMIN_VIEW_SCHOOL_YEAR_SESSION_KEY = AdminViewSchoolYear::SESSION_KEY;
 
     protected $fillable = [
         'name',
@@ -92,14 +93,14 @@ class SchoolYear extends Model
 
     public static function getActive(): ?self
     {
-        $viewSchoolYearId = static::getAdminViewSchoolYearId();
+        $viewSchoolYearId = AdminViewSchoolYear::id();
         if ($viewSchoolYearId) {
             $viewSchoolYear = static::query()->find($viewSchoolYearId);
             if ($viewSchoolYear) {
                 return $viewSchoolYear;
             }
 
-            static::clearAdminViewSchoolYear();
+            AdminViewSchoolYear::clear();
         }
 
         return static::getRealActive();
@@ -158,7 +159,7 @@ class SchoolYear extends Model
 
     public function scopeActive(Builder $query): Builder
     {
-        $viewSchoolYearId = static::getAdminViewSchoolYearId();
+        $viewSchoolYearId = AdminViewSchoolYear::id();
         if ($viewSchoolYearId) {
             return $query->whereKey($viewSchoolYearId);
         }
@@ -171,51 +172,6 @@ class SchoolYear extends Model
                     $quarterQuery->where('is_manually_set_active', true);
                 });
         })->orderByDesc('updated_at')->orderByDesc('id');
-    }
-
-    public static function setAdminViewSchoolYear(int $schoolYearId): void
-    {
-        if (! app()->bound('request')) {
-            return;
-        }
-
-        if (! request()->hasSession()) {
-            return;
-        }
-
-        request()->session()->put(self::ADMIN_VIEW_SCHOOL_YEAR_SESSION_KEY, $schoolYearId);
-    }
-
-    public static function clearAdminViewSchoolYear(): void
-    {
-        if (! app()->bound('request')) {
-            return;
-        }
-
-        if (! request()->hasSession()) {
-            return;
-        }
-
-        request()->session()->forget(self::ADMIN_VIEW_SCHOOL_YEAR_SESSION_KEY);
-    }
-
-    public static function getAdminViewSchoolYearId(): ?int
-    {
-        if (! app()->bound('request')) {
-            return null;
-        }
-
-        if (! request()->hasSession()) {
-            return null;
-        }
-
-        if (! Auth::check() || ! Auth::user()->hasRole('admin')) {
-            return null;
-        }
-
-        $schoolYearId = request()->session()->get(self::ADMIN_VIEW_SCHOOL_YEAR_SESSION_KEY);
-
-        return is_numeric($schoolYearId) ? (int) $schoolYearId : null;
     }
 
     public static function findOverlapping($startDate, $endDate, ?int $excludeId = null): ?self

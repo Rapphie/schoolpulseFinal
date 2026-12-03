@@ -15,6 +15,7 @@ use App\Models\SchoolYearQuarter;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Services\QuarterLockService;
+use App\Support\AdminViewSchoolYear;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -217,7 +218,7 @@ class AdminDashboardController extends Controller
             'upcomingEvents' => $upcomingEvents,
             'slotsPerGrade' => $slotsPerGrade,
             'realActiveSchoolYear' => $realActiveSchoolYear,
-            'viewSchoolYearId' => SchoolYear::getAdminViewSchoolYearId(),
+            'viewSchoolYearId' => AdminViewSchoolYear::id(),
             'quarterLockContexts' => $quarterLockContexts,
         ]);
     }
@@ -397,7 +398,7 @@ class AdminDashboardController extends Controller
             });
 
             if (! empty($data['is_active'])) {
-                SchoolYear::clearAdminViewSchoolYear();
+                AdminViewSchoolYear::clear();
             }
 
             return redirect()->back()->with('success', 'Successfully added school year!');
@@ -436,7 +437,7 @@ class AdminDashboardController extends Controller
             if ($request->input('is_active')) {
                 // Set all other school years to inactive
                 SchoolYear::where('id', '!=', $id)->update(['is_active' => false]);
-                SchoolYear::clearAdminViewSchoolYear();
+                AdminViewSchoolYear::clear();
             }
 
             $schoolYear->update($data);
@@ -507,13 +508,13 @@ class AdminDashboardController extends Controller
         $realActiveSchoolYear = SchoolYear::getRealActive();
 
         if ($realActiveSchoolYear && $realActiveSchoolYear->id === $schoolYear->id) {
-            SchoolYear::clearAdminViewSchoolYear();
+            AdminViewSchoolYear::clear();
 
             return redirect()->route('admin.dashboard')
                 ->with('success', "You are now viewing the active school year ({$schoolYear->name}).");
         }
 
-        SchoolYear::setAdminViewSchoolYear($schoolYear->id);
+        AdminViewSchoolYear::set($schoolYear->id);
 
         return redirect()->route('admin.dashboard')
             ->with('warning', "Viewing {$schoolYear->name} in admin-only view mode for this session. Other users are not affected.");
@@ -521,7 +522,7 @@ class AdminDashboardController extends Controller
 
     public function clearViewedSchoolYear()
     {
-        SchoolYear::clearAdminViewSchoolYear();
+        AdminViewSchoolYear::clear();
 
         return redirect()->route('admin.dashboard')
             ->with('success', 'Returned to the globally active school year.');
@@ -539,7 +540,7 @@ class AdminDashboardController extends Controller
             $schoolYear->update(['is_active' => true]);
         });
 
-        SchoolYear::clearAdminViewSchoolYear();
+        AdminViewSchoolYear::clear();
 
         return redirect()->route('admin.dashboard')
             ->with('success', "{$schoolYear->name} is now the active school year for all users. Manual quarter overrides were cleared.");

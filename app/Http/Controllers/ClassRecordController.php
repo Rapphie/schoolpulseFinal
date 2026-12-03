@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\SaveClassRecordRequest;
 use App\Http\Requests\UploadClassRecordRequest;
 use App\Imports\ClassRecordImport;
+use App\Models\Classes;
 use App\Models\Student;
 use App\Models\Teacher;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -15,8 +17,6 @@ class ClassRecordController extends Controller
 {
     public function upload(UploadClassRecordRequest $request)
     {
-        $validated = $request->validated();
-
         // Create a new instance of our import class
         $import = new ClassRecordImport;
 
@@ -36,83 +36,142 @@ class ClassRecordController extends Controller
         ]);
     }
 
-    public function saveClassRecord(Request $request)
+    public function saveClassRecord(SaveClassRecordRequest $request)
     {
+        $data = $request->validated();
+
+        $userId = Auth::id();
+        $teacherId = Teacher::where('user_id', $userId)->value('id');
+
+        $maleStudents = array_map(
+            fn (array $student): array => array_merge($student, ['gender' => 'male']),
+            $data['maleStudents'],
+        );
+        $femaleStudents = array_map(
+            fn (array $student): array => array_merge($student, ['gender' => 'female']),
+            $data['femaleStudents'],
+        );
+
+        // A section may only be populated by an admin, or by a teacher who
+        // actually advises/teaches a class in it for the active school year.
+        $sectionId = $data['section_id'] ?? null;
+        if ($sectionId !== null) {
+            $authorizationError = $this->assertCanImportIntoSection((int) $sectionId, $teacherId);
+
+            if ($authorizationError !== null) {
+                return response()->json(['error' => true, 'message' => $authorizationError], 403);
+            }
+        }
+
+        $allStudents = array_merge($maleStudents, $femaleStudents);
+
         try {
-            $data = $request->json()->all();
+            // Detect duplicates before writing anything, so a conflict never
+            // leaves a partially-imported class behind.
+            $existingFullNames = $this->existingStudentNames($allStudents);
 
-            $userId = Auth::user()->id;
-            $teacherId = Teacher::where('user_id', $userId)->value('id');
+            if (! empty($existingFullNames)) {
+                $count = count($existingFullNames);
+                $plural = $count === 1 ? 'student' : 'students';
+                $studentList = '';
 
-            $headerData = $data['headerData'];
-            $maleStudents = $data['maleStudents'];
-            $femaleStudents = $data['femaleStudents'];
-            $maleStudents = array_map(function ($student) {
-                $student['gender'] = 'male';
+                foreach ($existingFullNames as $index => $name) {
+                    $studentList .= ($index + 1).'. '.$name."\n";
+                }
 
-                return $student;
-            }, $data['maleStudents']);
+                return response()->json([
+                    'error' => true,
+                    'message' => "Found {$count} duplicate {$plural}. The following students already exist and were not re-added:\n\n".trim($studentList),
+                ], 409);
+            }
 
-            $femaleStudents = array_map(function ($student) {
-                $student['gender'] = 'female';
-
-                return $student;
-            }, $data['femaleStudents']);
-
-            // Combine students into one list for a single loop
-            $allStudents = array_merge($maleStudents, $femaleStudents);
-            $existingFullNames = []; // Array to collect names of duplicates
-            foreach ($allStudents as $studentData) {
-                $student = Student::firstOrCreate(
-                    [
-                        'first_name' => $studentData['first_name'],
-                        'last_name' => $studentData['last_name'],
-                    ],
-                    [
+            DB::transaction(function () use ($allStudents, $sectionId): void {
+                foreach ($allStudents as $studentData) {
+                    $student = Student::create([
                         'student_id' => Student::generateStudentId(),
                         'lrn' => $studentData['lrn'] ?? null,
                         'first_name' => $studentData['first_name'],
                         'last_name' => $studentData['last_name'],
-                        'section_id' => $data['section_id'] ?? null,
-                        'gender' => in_array($studentData, $maleStudents) ? 'male' : 'female',
-                        'teacher_id' => $teacherId,
-                    ]
-                );
-                if ($student->wasRecentlyCreated) {
+                        'gender' => $studentData['gender'],
+                    ]);
+
                     Log::info('ClassRecord import created new student', [
                         'student_id' => $student->id,
                         'first_name' => $student->first_name,
                         'last_name' => $student->last_name,
                         'lrn' => $student->lrn,
-                        'section_id' => $data['section_id'] ?? null,
+                        'section_id' => $sectionId,
                     ]);
-                } else {
-                    // Student already existed. Instead of returning, collect their name.
-                    $existingFullNames[] = $student->last_name.', '.$student->first_name;
                 }
-            }
-
-            if (! empty($existingFullNames)) {
-                // If the duplicates array is not empty, return a single conflict error.
-                $count = count($existingFullNames);
-                $plural = $count === 1 ? 'student' : 'students';
-                $studentList = '';
-                foreach ($existingFullNames as $index => $name) {
-                    $studentList .= ($index + 1).'. '.$name."\n";
-                }
-                $studentList = trim($studentList);
-
-                return response()->json([
-                    'error' => true,
-                    'message' => "Found {$count} duplicate {$plural}. The following students already exist and were not re-added:
-
-{$studentList}",
-                ], 409); // 409 Conflict
-            }
+            });
 
             return response()->json(['success' => true, 'message' => 'Class record saved successfully!']);
         } catch (\Throwable $th) {
+            Log::error('ClassRecordController@saveClassRecord error: '.$th->getMessage(), ['exception' => $th]);
+
             return response()->json(['error' => true, 'message' => 'Failed to save class record: '.$th->getMessage()]);
         }
+    }
+
+    /**
+     * Return an error message when the current user may not import into the
+     * section, or null when allowed.
+     */
+    private function assertCanImportIntoSection(int $sectionId, ?int $teacherId): ?string
+    {
+        if (Auth::user()?->hasRole('admin')) {
+            return null;
+        }
+
+        if (! $teacherId) {
+            return 'Only teachers can import class records.';
+        }
+
+        $hasClassAccess = Classes::query()
+            ->where('section_id', $sectionId)
+            ->where(function ($query) use ($teacherId): void {
+                $query->where('teacher_id', $teacherId)
+                    ->orWhereHas('schedules', fn ($scheduleQuery) => $scheduleQuery->where('teacher_id', $teacherId));
+            })
+            ->exists();
+
+        return $hasClassAccess
+            ? null
+            : 'You can only import class records for your own advisory or scheduled classes.';
+    }
+
+    /**
+     * @param  array<int, array{first_name: string, last_name: string}>  $students
+     * @return array<int, string> "Last, First" names that already exist
+     */
+    private function existingStudentNames(array $students): array
+    {
+        if ($students === []) {
+            return [];
+        }
+
+        $existing = Student::query()
+            ->where(function ($query) use ($students): void {
+                foreach ($students as $student) {
+                    $query->orWhere(function ($nameQuery) use ($student): void {
+                        $nameQuery->where('first_name', $student['first_name'])
+                            ->where('last_name', $student['last_name']);
+                    });
+                }
+            })
+            ->get(['first_name', 'last_name'])
+            ->map(fn (Student $student): string => $student->last_name.', '.$student->first_name)
+            ->all();
+
+        // Preserve the input order in the message.
+        $names = [];
+        foreach ($students as $student) {
+            $fullName = $student['last_name'].', '.$student['first_name'];
+            if (in_array($fullName, $existing, true) && ! in_array($fullName, $names, true)) {
+                $names[] = $fullName;
+            }
+        }
+
+        return $names;
     }
 }

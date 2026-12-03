@@ -10,6 +10,7 @@ use App\Models\Section;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -94,6 +95,16 @@ class ReportCardController extends Controller
                 });
             }
             $teacher = $teacherQuery->firstOrFail();
+
+            // A teacher may only import grades for themselves; admins may
+            // import on any teacher's behalf.
+            if (! Auth::user()?->hasRole('admin')) {
+                $currentTeacherId = Teacher::where('user_id', Auth::id())->value('id');
+
+                if (! $currentTeacherId || (int) $currentTeacherId !== (int) $teacher->id) {
+                    throw new \Exception('You can only import report cards for grades recorded under your own account.');
+                }
+            }
 
             // --- HELPER FUNCTION TO SAVE GRADES ---
             $saveStudentGrades = function (string $studentName, array $gradesData) use ($subject, $teacher, $schoolYear) {

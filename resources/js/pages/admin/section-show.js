@@ -81,7 +81,7 @@ document.getElementById('saveClassRecordButton').addEventListener('click', funct
             headers: {
                 'Content-Type': 'application/json'
             },
-            body: JSON.stringify(extractedClassRecordData)
+            body: JSON.stringify({ ...extractedClassRecordData, section_id: pageData.sectionId })
         })
         .then(response => response.json())
         .then(data => {

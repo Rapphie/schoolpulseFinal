@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\UpdateSchoolYearQuarterRequest;
 use App\Models\SchoolYear;
 use App\Models\SchoolYearQuarter;
 use App\Services\QuarterLockService;
+use App\Support\AdminViewSchoolYear;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -249,7 +250,7 @@ class SchoolYearQuarterController extends Controller
         });
 
         QuarterLockService::clearCache($schoolYear->id);
-        SchoolYear::clearAdminViewSchoolYear();
+        AdminViewSchoolYear::clear();
 
         return redirect()->back()->with('success', "{$quarter->name} of {$schoolYear->name} is now the active period.");
     }

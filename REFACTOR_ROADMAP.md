@@ -188,7 +188,7 @@ Still open:
       `StudentProfile`, `StudentIntervention` expose `STATUS_*` constants +
       `STATUSES`; validation rules/defaults/scopes reference them;
       `StatusConstantsTest` diffs the lists against the live DB enums.
-- [x] **Inline validation converted to FormRequests — COMPLETE (round 32).**
+- [x] **Inline validation converted to FormRequests â€” COMPLETE (round 32).**
       All 64 `$request->validate()` calls in controllers are gone
       (57 FormRequest classes under `app/Http/Requests/{Admin,Teacher,Auth}`),
       with zero remaining controller-level inline validation; the only
@@ -203,13 +203,13 @@ Still open:
 - [x] **Dead assessment-create path removed (round 30).** The routed
       `teacher.assessments.create` form validated a legacy type vocabulary
       (`quiz`, `exam`, ...) that the `assessments.type` enum rejects, so any
-      submission crashed — while the index page's quick-add modal is the
+      submission crashed â€” while the index page's quick-add modal is the
       working path. Removed the route, `create()`/`store()` methods, the
       orphaned view, and the coverage-test entry. `Assessment::TYPES`
       constants added and guarded by `StatusConstantsTest`.
-- [ ] File-import endpoint scoping.
+- [x] **File-import endpoint scoping (round 33).** SaveClassRecordRequest+UploadClassRecordRequest validate the import payload (structure, LRN limits, 4 MB cap). saveClassRecord now authorizes the target section (admin, or teacher with an advisory/scheduled class there), rejects duplicate names *before* inserting anything (409, atomic — the old flow left partial imports), and creates students in a transaction. The admin section page now sends section_id. Report-card import now rejects grades whose parsed teacher is not the logged-in teacher. Tests: ClassRecordImportScopingTest (own/foreign section, duplicate-before-insert, malformed payload). Also removed two legacy students fields (section_id, 	eacher_id) that mass assignment silently dropped.
+- [x] **Admin-view logic out of `SchoolYear` (round 33).** App\\Support\\AdminViewSchoolYear owns the session/Auth override; the model keeps only a deprecated const alias. Controllers updated.
 - [ ] Remaining N+1 cleanups listed under Phase 4.
-- [ ] Move admin-view/session logic out of the `SchoolYear` model.
 - [ ] Guardian password policy: per-account generated credentials and no
       plaintext passwords on queued mailables.
 - [ ] Optional: migrate vendor CSS (Font Awesome/DataTables/FullCalendar)
