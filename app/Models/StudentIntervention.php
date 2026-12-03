@@ -7,6 +7,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StudentIntervention extends Model
 {
+    public const STATUS_PENDING = 'pending';
+
+    public const STATUS_MENDED = 'mended';
+
+    /** @var list<string> Matches the student_interventions.status enum. */
+    public const STATUSES = [self::STATUS_PENDING, self::STATUS_MENDED];
+
     protected $fillable = [
         'student_id',
         'teacher_id',
@@ -39,12 +46,12 @@ class StudentIntervention extends Model
 
     public function scopePending($query)
     {
-        return $query->where('status', 'pending');
+        return $query->where('status', self::STATUS_PENDING);
     }
 
     public function scopeMended($query)
     {
-        return $query->where('status', 'mended');
+        return $query->where('status', self::STATUS_MENDED);
     }
 
     public function markAsMended(?string $remarks = null): void

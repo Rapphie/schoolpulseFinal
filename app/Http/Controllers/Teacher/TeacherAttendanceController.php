@@ -453,7 +453,7 @@ class TeacherAttendanceController extends Controller
     public function updateAttendance(Request $request, $id)
     {
         $request->validate([
-            'status' => ['required', Rule::in(['present', 'late', 'absent', 'excused'])],
+            'status' => ['required', Rule::in(Attendance::STATUSES)],
         ]);
 
         $attendance = Attendance::findOrFail($id);

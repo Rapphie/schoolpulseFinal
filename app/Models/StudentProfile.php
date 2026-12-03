@@ -8,6 +8,31 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StudentProfile extends Model
 {
+    public const STATUS_PENDING = 'pending';
+
+    public const STATUS_ENROLLED = 'enrolled';
+
+    public const STATUS_PROMOTED = 'promoted';
+
+    public const STATUS_RETAINED = 'retained';
+
+    public const STATUS_TRANSFERRED = 'transferred';
+
+    public const STATUS_DROPPED = 'dropped';
+
+    public const STATUS_GRADUATED = 'graduated';
+
+    /** @var list<string> Matches the student_profiles.status enum. */
+    public const STATUSES = [
+        self::STATUS_PENDING,
+        self::STATUS_ENROLLED,
+        self::STATUS_PROMOTED,
+        self::STATUS_RETAINED,
+        self::STATUS_TRANSFERRED,
+        self::STATUS_DROPPED,
+        self::STATUS_GRADUATED,
+    ];
+
     protected $fillable = [
         'student_id',
         'school_year_id',

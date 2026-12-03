@@ -646,7 +646,7 @@ class ClassroomSectionController extends Controller
                         'school_year_id' => $class->school_year_id,
                         'teacher_id' => $class->teacher_id,
                         'enrolled_by_user_id' => Auth::id(),
-                        'status' => $validated['status'] ?? 'enrolled',
+                        'status' => $validated['status'] ?? Enrollment::STATUS_ENROLLED,
                     ]);
                 }
             );

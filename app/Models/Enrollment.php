@@ -7,6 +7,22 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Enrollment extends Model
 {
+    public const STATUS_UNENROLLED = 'unenrolled';
+
+    public const STATUS_ENROLLED = 'enrolled';
+
+    public const STATUS_GRADUATED = 'graduated';
+
+    public const STATUS_TRANSFERRED = 'transferred';
+
+    /** @var list<string> Matches the enrollments.status enum. */
+    public const STATUSES = [
+        self::STATUS_UNENROLLED,
+        self::STATUS_ENROLLED,
+        self::STATUS_GRADUATED,
+        self::STATUS_TRANSFERRED,
+    ];
+
     protected $fillable = [
         'student_id',
         'class_id',

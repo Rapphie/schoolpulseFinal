@@ -35,13 +35,13 @@ class StudentProfileService
             ],
             [
                 'grade_level_id' => $gradeLevelId,
-                'status' => 'enrolled',
+                'status' => StudentProfile::STATUS_ENROLLED,
             ]
         );
 
         // If the profile already existed with 'pending' status, update it to 'enrolled'
-        if (! $profile->wasRecentlyCreated && $profile->status === 'pending') {
-            $profile->update(['status' => 'enrolled']);
+        if (! $profile->wasRecentlyCreated && $profile->status === StudentProfile::STATUS_PENDING) {
+            $profile->update(['status' => StudentProfile::STATUS_ENROLLED]);
         }
 
         // If profile already existed but grade level differs (e.g., transfer to different grade),
@@ -132,7 +132,7 @@ class StudentProfileService
     {
         $previousProfile = StudentProfile::where('student_id', $student->id)
             ->where('school_year_id', '!=', $currentSchoolYearId)
-            ->whereIn('status', ['enrolled', 'active', 'pending'])
+            ->whereIn('status', [StudentProfile::STATUS_ENROLLED, StudentProfile::STATUS_PENDING])
             ->orderByDesc('school_year_id')
             ->first();
 
@@ -144,7 +144,7 @@ class StudentProfileService
         $newGradeLevel = \App\Models\GradeLevel::find($newGradeLevelId);
 
         if ($previousGradeLevel && $newGradeLevel && $newGradeLevel->level > $previousGradeLevel->level) {
-            $previousProfile->update(['status' => 'promoted']);
+            $previousProfile->update(['status' => StudentProfile::STATUS_PROMOTED]);
             Log::info("Student #{$student->id} profile #{$previousProfile->id} auto-marked as promoted.");
         }
     }

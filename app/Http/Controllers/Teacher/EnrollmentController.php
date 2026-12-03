@@ -20,6 +20,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -304,7 +305,7 @@ class EnrollmentController extends Controller
             'guardian_relationship' => 'required|in:parent,sibling,relative,guardian',
 
             // Enrollment status
-            'enrollment_status' => 'nullable|string|in:enrolled,transferred',
+            'enrollment_status' => ['nullable', 'string', Rule::in([Enrollment::STATUS_ENROLLED, Enrollment::STATUS_TRANSFERRED])],
         ]);
         $useExistingGuardian = (bool) ($validated['use_existing_guardian'] ?? false);
 
@@ -321,7 +322,7 @@ class EnrollmentController extends Controller
         }
 
         // Determine enrollment status (default to 'enrolled')
-        $enrollmentStatus = $validated['enrollment_status'] ?? 'enrolled';
+        $enrollmentStatus = $validated['enrollment_status'] ?? Enrollment::STATUS_ENROLLED;
         $enrollmentTeacherId = $this->resolveEnrollmentTeacherId($resolvedClass);
 
         if (! $enrollmentTeacherId && ! $this->isAdminEnrollmentContext()) {
@@ -374,7 +375,7 @@ class EnrollmentController extends Controller
             'class_id' => 'required|exists:classes,id',
             'student_type' => 'nullable|string|in:enroll,returning',
             'student_updates' => 'nullable|string', // JSON string of student updates
-            'enrollment_status' => 'nullable|string|in:enrolled,transferred',
+            'enrollment_status' => ['nullable', 'string', Rule::in([Enrollment::STATUS_ENROLLED, Enrollment::STATUS_TRANSFERRED])],
         ]);
 
         try {
@@ -425,7 +426,7 @@ class EnrollmentController extends Controller
             }
 
             // Get enrollment status (default to 'enrolled' for returning students)
-            $enrollmentStatus = $request->enrollment_status ?? 'enrolled';
+            $enrollmentStatus = $request->enrollment_status ?? Enrollment::STATUS_ENROLLED;
 
             $class = Classes::findOrFail($request->class_id);
 

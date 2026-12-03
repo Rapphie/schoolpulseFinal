@@ -338,7 +338,7 @@ class AnalyticsController extends Controller
             ],
             [
                 'teacher_id' => $teacher->id,
-                'status' => 'pending',
+                'status' => StudentIntervention::STATUS_PENDING,
                 'remarks' => $request->remarks ?: null,
                 'risk_context' => [
                     'risk_label' => $request->risk_label,

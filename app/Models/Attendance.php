@@ -11,6 +11,22 @@ class Attendance extends Model
     /** @use HasFactory<\Database\Factories\AttendanceFactory> */
     use HasFactory;
 
+    public const STATUS_PRESENT = 'present';
+
+    public const STATUS_ABSENT = 'absent';
+
+    public const STATUS_LATE = 'late';
+
+    public const STATUS_EXCUSED = 'excused';
+
+    /** @var list<string> Matches the attendances.status enum. */
+    public const STATUSES = [
+        self::STATUS_PRESENT,
+        self::STATUS_ABSENT,
+        self::STATUS_LATE,
+        self::STATUS_EXCUSED,
+    ];
+
     protected $table = 'attendances';
 
     protected $fillable = [

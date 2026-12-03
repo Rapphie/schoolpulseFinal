@@ -249,7 +249,7 @@ class StudentController extends Controller
                         'student_id' => $student->id,
                         'school_year_id' => $currentSchoolYear->id,
                         'grade_level_id' => $validated['grade_level_id'],
-                        'status' => 'pending',
+                        'status' => StudentProfile::STATUS_PENDING,
                         'created_by_teacher_id' => $teacher?->id,
                     ]);
                 }

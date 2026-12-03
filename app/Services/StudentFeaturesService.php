@@ -2,8 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\AssessmentScore;
-use App\Models\Attendance;
 use App\Models\StudentProfile;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -11,79 +9,17 @@ use Illuminate\Support\Facades\DB;
 class StudentFeaturesService
 {
     /**
-     * Compute ordered features vector (12 floats) expected by the Python model.
-     * Returns ['ordered' => [...], 'named' => [name=>value,...]]
+     * Compute the ordered features vector (12 floats) expected by the Python
+     * model for one student.
+     *
+     * Single-student computation delegates to the batch path so both share a
+     * single implementation (and the same aggregate queries).
+     *
+     * @return array{ordered: array<int, float>, named: array<string, float>}
      */
     public function computeFeaturesVector(int $studentId, ?int $schoolYearId, Carbon $date): array
     {
-        $monthStart = $date->copy()->startOfMonth()->toDateString();
-        $monthEnd = $date->copy()->endOfMonth()->toDateString();
-        $rollStart = $date->copy()->startOfMonth()->subMonthsNoOverflow(2)->startOfMonth()->toDateString();
-        $rollEnd = $monthEnd;
-
-        // Monthly counts (row-based as per current data collection)
-        // Prefer attendance entries linked to a StudentProfile for the requested school year.
-        $profile = null;
-        if ($schoolYearId) {
-            $profile = StudentProfile::where('student_id', $studentId)->where('school_year_id', $schoolYearId)->first();
-        }
-
-        $baseMonthly = Attendance::query()
-            ->when($profile, fn ($q) => $q->where('student_profile_id', $profile->id), fn ($q) => $q->where('student_id', $studentId))
-            ->when(! $profile && $schoolYearId, fn ($q) => $q->where('school_year_id', $schoolYearId))
-            ->whereBetween('date', [$monthStart, $monthEnd]);
-
-        $monthlyTotal = (clone $baseMonthly)->count();
-        $monthlyPresent = (clone $baseMonthly)->where('status', 'present')->count();
-        $monthlyAbsent = (clone $baseMonthly)->where('status', 'absent')->count();
-        $monthlyExcused = (clone $baseMonthly)->where('status', 'excused')->count();
-        $monthlyLate = (clone $baseMonthly)->where('status', 'late')->count();
-        $den = max(1, $monthlyTotal);
-
-        // Rolling 3-month counts
-        $baseRolling = Attendance::query()
-            ->when($profile, fn ($q) => $q->where('student_profile_id', $profile->id), fn ($q) => $q->where('student_id', $studentId))
-            ->when(! $profile && $schoolYearId, fn ($q) => $q->where('school_year_id', $schoolYearId))
-            ->whereBetween('date', [$rollStart, $rollEnd]);
-        $r3Absent = (clone $baseRolling)->where('status', 'absent')->count();
-        $r3Excused = (clone $baseRolling)->where('status', 'excused')->count();
-        $r3Late = (clone $baseRolling)->where('status', 'late')->count();
-
-        // Scores
-        $monthlyAvg = $this->avgScoreBetween($studentId, $schoolYearId, $monthStart, $monthEnd);
-        $rollingAvg = $this->avgScoreBetween($studentId, $schoolYearId, $rollStart, $rollEnd);
-
-        $named = [
-            'monthly_unexcused_absences' => (float) $monthlyAbsent,
-            'monthly_excused_absences' => (float) $monthlyExcused,
-            'monthly_late_occurrences' => (float) $monthlyLate,
-            'monthly_unexcused_absent_rate' => (float) ($monthlyAbsent / $den),
-            'monthly_excused_absent_rate' => (float) ($monthlyExcused / $den),
-            'monthly_late_rate' => (float) ($monthlyLate / $den),
-            'monthly_present_rate' => (float) ($monthlyPresent / $den),
-            'rolling_3month_unexcused_absences' => (float) $r3Absent,
-            'rolling_3month_excused_absences' => (float) $r3Excused,
-            'rolling_3month_late_occurrences' => (float) $r3Late,
-            'monthly_avg_score' => (float) $monthlyAvg,
-            'rolling_3month_avg_score' => (float) $rollingAvg,
-        ];
-
-        $ordered = [
-            $named['monthly_unexcused_absences'],
-            $named['monthly_excused_absences'],
-            $named['monthly_late_occurrences'],
-            $named['monthly_unexcused_absent_rate'],
-            $named['monthly_excused_absent_rate'],
-            $named['monthly_late_rate'],
-            $named['monthly_present_rate'],
-            $named['rolling_3month_unexcused_absences'],
-            $named['rolling_3month_excused_absences'],
-            $named['rolling_3month_late_occurrences'],
-            $named['monthly_avg_score'],
-            $named['rolling_3month_avg_score'],
-        ];
-
-        return ['ordered' => $ordered, 'named' => $named];
+        return $this->computeBatchFeaturesForStudents([$studentId], $schoolYearId, $date)[$studentId];
     }
 
     /**
@@ -271,54 +207,52 @@ class StudentFeaturesService
             $ms = $monthlyScores->get($sid);
             $rs = $rollingScores->get($sid);
 
-            $monthlyTotal = $m->total_count ?? 0;
-            $monthlyPresent = $m->present_count ?? 0;
-            $monthlyAbsent = $m->absent_count ?? 0;
-            $monthlyExcused = $m->excused_count ?? 0;
-            $monthlyLate = $m->late_count ?? 0;
-            $den = max(1, $monthlyTotal);
-
-            $r3Absent = $r->r_absent ?? 0;
-            $r3Excused = $r->r_excused ?? 0;
-            $r3Late = $r->r_late ?? 0;
-
-            $monthlyAvg = $ms->avg_score ?? 0.0;
-            $rollingAvg = $rs->avg_score ?? 0.0;
-
-            $named = [
-                'monthly_unexcused_absences' => (float) $monthlyAbsent,
-                'monthly_excused_absences' => (float) $monthlyExcused,
-                'monthly_late_occurrences' => (float) $monthlyLate,
-                'monthly_unexcused_absent_rate' => (float) ($monthlyAbsent / $den),
-                'monthly_excused_absent_rate' => (float) ($monthlyExcused / $den),
-                'monthly_late_rate' => (float) ($monthlyLate / $den),
-                'monthly_present_rate' => (float) ($monthlyPresent / $den),
-                'rolling_3month_unexcused_absences' => (float) $r3Absent,
-                'rolling_3month_excused_absences' => (float) $r3Excused,
-                'rolling_3month_late_occurrences' => (float) $r3Late,
-                'monthly_avg_score' => (float) $monthlyAvg,
-                'rolling_3month_avg_score' => (float) $rollingAvg,
-            ];
-
-            $ordered = [
-                $named['monthly_unexcused_absences'],
-                $named['monthly_excused_absences'],
-                $named['monthly_late_occurrences'],
-                $named['monthly_unexcused_absent_rate'],
-                $named['monthly_excused_absent_rate'],
-                $named['monthly_late_rate'],
-                $named['monthly_present_rate'],
-                $named['rolling_3month_unexcused_absences'],
-                $named['rolling_3month_excused_absences'],
-                $named['rolling_3month_late_occurrences'],
-                $named['monthly_avg_score'],
-                $named['rolling_3month_avg_score'],
-            ];
-
-            $result[$sid] = ['ordered' => $ordered, 'named' => $named];
+            $result[$sid] = $this->buildFeatureVector([
+                'monthly_total' => $m->total_count ?? 0,
+                'monthly_present' => $m->present_count ?? 0,
+                'monthly_absent' => $m->absent_count ?? 0,
+                'monthly_excused' => $m->excused_count ?? 0,
+                'monthly_late' => $m->late_count ?? 0,
+                'rolling_absent' => $r->r_absent ?? 0,
+                'rolling_excused' => $r->r_excused ?? 0,
+                'rolling_late' => $r->r_late ?? 0,
+                'monthly_avg_score' => $ms->avg_score ?? 0.0,
+                'rolling_avg_score' => $rs->avg_score ?? 0.0,
+            ]);
         }
 
         return $result;
+    }
+
+    /**
+     * Assemble the named + ordered feature vector from pre-computed counts.
+     *
+     * The column order is the contract with the Python model and must not
+     * change without retraining it.
+     *
+     * @param  array<string, int|float>  $counts
+     * @return array{ordered: array<int, float>, named: array<string, float>}
+     */
+    private function buildFeatureVector(array $counts): array
+    {
+        $den = max(1, (int) $counts['monthly_total']);
+
+        $named = [
+            'monthly_unexcused_absences' => (float) $counts['monthly_absent'],
+            'monthly_excused_absences' => (float) $counts['monthly_excused'],
+            'monthly_late_occurrences' => (float) $counts['monthly_late'],
+            'monthly_unexcused_absent_rate' => (float) ($counts['monthly_absent'] / $den),
+            'monthly_excused_absent_rate' => (float) ($counts['monthly_excused'] / $den),
+            'monthly_late_rate' => (float) ($counts['monthly_late'] / $den),
+            'monthly_present_rate' => (float) ($counts['monthly_present'] / $den),
+            'rolling_3month_unexcused_absences' => (float) $counts['rolling_absent'],
+            'rolling_3month_excused_absences' => (float) $counts['rolling_excused'],
+            'rolling_3month_late_occurrences' => (float) $counts['rolling_late'],
+            'monthly_avg_score' => (float) $counts['monthly_avg_score'],
+            'rolling_3month_avg_score' => (float) $counts['rolling_avg_score'],
+        ];
+
+        return ['ordered' => array_values($named), 'named' => $named];
     }
 
     /**
@@ -380,47 +314,5 @@ class StudentFeaturesService
         $bounded = max(0.0, min(1.0, $composite));
 
         return round($bounded * 100, 2);
-    }
-
-    private function avgScoreBetween(int $studentId, ?int $schoolYearId, string $startDate, string $endDate): float
-    {
-        // Prefer assessment_scores linked to a StudentProfile for the requested school year.
-        $profile = null;
-        if ($schoolYearId) {
-            $profile = StudentProfile::where('student_id', $studentId)->where('school_year_id', $schoolYearId)->first();
-        }
-
-        $query = AssessmentScore::query();
-        if ($profile) {
-            $query->where('student_profile_id', $profile->id);
-        } else {
-            $query->where('student_id', $studentId);
-        }
-
-        $rows = $query->whereHas('assessment', function ($q) use ($schoolYearId, $startDate, $endDate) {
-            if ($schoolYearId) {
-                $q->where('school_year_id', $schoolYearId);
-            }
-            $q->whereBetween('assessment_date', [$startDate, $endDate]);
-        })
-            ->with(['assessment:id,max_score,assessment_date'])
-            ->get();
-
-        if ($rows->isEmpty()) {
-            return 0.0;
-        }
-        $vals = [];
-        foreach ($rows as $r) {
-            $max = (float) ($r->assessment->max_score ?? 0);
-            $score = (float) ($r->score ?? 0);
-            if ($max > 0) {
-                $vals[] = $score / $max;
-            }
-        }
-        if (empty($vals)) {
-            return 0.0;
-        }
-
-        return array_sum($vals) / count($vals);
     }
 }
