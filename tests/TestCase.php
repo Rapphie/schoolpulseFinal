@@ -5,6 +5,7 @@ namespace Tests;
 use App\Models\SchoolYear;
 use App\Models\SchoolYearQuarter;
 use App\Models\Setting;
+use App\Models\Student;
 use App\Models\User;
 use App\Support\Roles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,6 +26,7 @@ abstract class TestCase extends BaseTestCase
         // school-year memo is static, so both must be reset between tests.
         $this->app->make('cache')->flush();
         SchoolYear::forgetRealActiveCache();
+        Student::resetStudentIdSequence();
 
         $this->seedReferenceData();
     }

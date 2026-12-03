@@ -418,7 +418,11 @@ class TeacherAttendanceController extends Controller
                     );
                 }
 
-                $this->checkAbsences($studentId, $teacherId);
+                // Only an "absent" mark can create a new consecutive-absence
+                // alert, so skip the two per-student queries otherwise.
+                if ($status === Attendance::STATUS_ABSENT) {
+                    $this->checkAbsences($studentId, $teacherId);
+                }
             }
 
             $responsePayload = [

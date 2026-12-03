@@ -95,9 +95,7 @@ class Student extends Model
 
     public static function generateStudentId(?SchoolYear $schoolYear = null): string
     {
-        if (! $schoolYear) {
-            $schoolYear = SchoolYear::where('is_active', true)->first();
-        }
+        $schoolYear ??= SchoolYear::getRealActive();
 
         if (! $schoolYear) {
             throw new \RuntimeException('No active school year found to generate student ID.');
@@ -105,19 +103,43 @@ class Student extends Model
 
         $prefix = self::extractYearPrefix($schoolYear->name);
 
+        // Bulk operations (class-record import, enrollment batches) call this
+        // once per student; querying the max sequence each time is an N+1.
+        // Resolve the starting number once per prefix, then increment locally.
+        if (! isset(self::$studentIdSequence[$prefix])) {
+            self::$studentIdSequence[$prefix] = self::nextStudentIdNumber($prefix);
+        }
+
+        $nextNumber = self::$studentIdSequence[$prefix]++;
+
+        return $prefix.'_'.str_pad((string) $nextNumber, 3, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Forget memoized student-id sequences (used between tests).
+     */
+    public static function resetStudentIdSequence(): void
+    {
+        self::$studentIdSequence = [];
+    }
+
+    /** @var array<string, int> next sequence number per year prefix */
+    private static array $studentIdSequence = [];
+
+    private static function nextStudentIdNumber(string $prefix): int
+    {
         $latestStudent = self::where('student_id', 'LIKE', $prefix.'_%')
             ->orderByRaw('CAST(SUBSTRING_INDEX(student_id, "_", -1) AS UNSIGNED) DESC')
             ->first();
 
-        $nextNumber = 1;
         if ($latestStudent && $latestStudent->student_id) {
             $parts = explode('_', $latestStudent->student_id);
             if (count($parts) === 2 && is_numeric($parts[1])) {
-                $nextNumber = (int) $parts[1] + 1;
+                return (int) $parts[1] + 1;
             }
         }
 
-        return $prefix.'_'.str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
+        return 1;
     }
 
     protected static function extractYearPrefix(string $schoolYearName): string
