@@ -199,6 +199,15 @@ Real bugs found by the new suite:
       facade preserving the exact API `AdminReportController` already
       used (15 call sites, untouched). Round-trip verified by the full suite.
 
+- [x] **Admin dashboard view decomposed (round 39).**
+      `admin/dashboard.blade.php` was 1,509 lines of markup. Split into five
+      partials under `resources/views/admin/dashboard/`: `warnings` (237),
+      `school-year` (180), `stats-and-slots` (165),
+      `charts-and-actions` (122), `recent-activities` (719). The main view
+      is now **92 lines** composing them with `@include` (variables shared
+      through the include scope; no controller change). `BladeCompilationTest`
+      and the full suite verify the result.
+
 ## Verification commands
 
 ```bash
