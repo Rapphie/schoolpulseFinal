@@ -216,6 +216,8 @@ Real bugs found by the new suite:
 
 - [x] **Recent-activities partial decomposed (round 43).** `admin/dashboard/recent-activities.blade.php` (720 lines) reduced to 69: activity card inline, school-year modals extracted into `modals/add-school-year` (125), `modals/school-year-management` (509, the per-year edit+quarters modals loop), `modals/delete-school-year` (21). Each range compile-validated standalone.
 
+- [x] **Section manage view decomposed (round 44).** `admin/sections/manage.blade.php` (651 lines) -> 213 + `schedule-and-modals` partial (439). The schedule table and every modal share one conditional wrapper, so they balance only as a unit; extracted as one validated partial after per-block compile probing.
+
 ## Verification commands
 
 ```bash
