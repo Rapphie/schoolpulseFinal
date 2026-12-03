@@ -174,6 +174,22 @@ Real bugs found by the new suite:
       `TemporaryPasswordSecurityTest` (hash-at-rest, sync mail, temp login +
       forced change, expiry, guardian uniqueness).
 
+## Post-phase structural work
+
+- [x] **Analytics controller decomposition (round 37).**
+      `Teacher\AnalyticsController` was 1,105 lines mixing request
+      scoping/authorization with ~640 lines of payload assembly. All payload
+      builders (risk calibration, engagement enrichment, honors
+      classification/summary/top-five, grade-completeness maps, expected
+      subject counts, student-class maps, declining trends, intervention
+      queue) plus the cache key/warning helpers moved to
+      `App\Services\Analytics\AbsenteeismAnalyticsService` (constructor-
+      injected `PredictionClient`; thresholds/cache TTL exposed as public
+      constants). Controller is now **459 lines** and only handles scoping,
+      filters, caching orchestration, interventions and the view contract.
+      The existing 10-test `AbsenteeismAnalyticsScopeTest` suite passes
+      unchanged.
+
 ## Verification commands
 
 ```bash
