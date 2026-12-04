@@ -144,12 +144,17 @@ class OralParticipationController extends Controller
         }
 
         // Get all students enrolled in this class
-        $students = $class->students()->orderBy('last_name')->orderBy('first_name')->get();
+        $students = $class->students()
+            ->select(['students.id', 'students.first_name', 'students.last_name', 'students.gender'])
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->get();
 
         // Get all Oral Participation assessments for all quarters
         $allOralAssessments = Assessment::where('class_id', $class->id)
             ->where('subject_id', $selectedSubject->id)
             ->where('type', 'oral_participation')
+            ->with('scores')
             ->orderBy('assessment_date', 'desc')
             ->get()
             ->groupBy('quarter');
@@ -217,26 +222,39 @@ class OralParticipationController extends Controller
                 ], 403);
             }
 
-            $successCount = 0;
+            $scoresInput = $request->scores ?? [];
 
-            foreach ($request->scores as $scoreData) {
-                // Verify the assessment belongs to this class
-                // We don't strictly check teacher_id here to allow Advisors to edit Subject Teacher's assessments if needed
-                $assessment = Assessment::where('id', $scoreData['assessment_id'])
-                    ->where('class_id', $class->id)
-                    ->first();
+            // Resolve every referenced assessment for this class in one query.
+            $assessmentIds = collect($scoresInput)
+                ->pluck('assessment_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            $assessments = Assessment::query()
+                ->whereIn('id', $assessmentIds)
+                ->where('class_id', $class->id)
+                ->get()
+                ->keyBy('id');
+
+            $upsertRows = [];
+            $deleteStudentIdsByAssessment = [];
+            $now = now();
+
+            foreach ($scoresInput as $scoreData) {
+                $assessment = $assessments->get((int) $scoreData['assessment_id']);
 
                 if (! $assessment) {
                     continue; // Skip invalid assessments
                 }
 
                 $score = $scoreData['score'];
+                $studentId = (int) $scoreData['student_id'];
 
                 // If score is null or empty, delete existing record
                 if ($score === null || $score === '') {
-                    AssessmentScore::where('assessment_id', $scoreData['assessment_id'])
-                        ->where('student_id', $scoreData['student_id'])
-                        ->delete();
+                    $deleteStudentIdsByAssessment[$assessment->id][] = $studentId;
 
                     continue;
                 }
@@ -256,20 +274,33 @@ class OralParticipationController extends Controller
                     ], 422);
                 }
 
-                // Update or create the assessment score
-                AssessmentScore::updateOrCreate(
-                    [
-                        'assessment_id' => $scoreData['assessment_id'],
-                        'student_id' => $scoreData['student_id'],
-                    ],
-                    [
-                        'score' => $score,
-                        'remarks' => 'Oral Participation',
-                    ]
-                );
-
-                $successCount++;
+                $upsertRows[] = [
+                    'assessment_id' => $assessment->id,
+                    'student_id' => $studentId,
+                    'score' => (float) $score,
+                    'remarks' => 'Oral Participation',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
             }
+
+            // One upsert / one delete per assessment instead of a write per row.
+            if ($upsertRows !== []) {
+                AssessmentScore::upsert(
+                    $upsertRows,
+                    ['assessment_id', 'student_id'],
+                    ['score', 'remarks', 'updated_at']
+                );
+            }
+
+            foreach ($deleteStudentIdsByAssessment as $assessmentId => $studentIds) {
+                AssessmentScore::query()
+                    ->where('assessment_id', $assessmentId)
+                    ->whereIn('student_id', $studentIds)
+                    ->delete();
+            }
+
+            $successCount = count($upsertRows);
 
             return response()->json([
                 'success' => true,
@@ -519,6 +550,16 @@ class OralParticipationController extends Controller
                 ], 404);
             }
 
+            // Validate every score before updating the assessment or writing.
+            foreach ($request->scores as $scoreData) {
+                if ($scoreData['score'] > $maxScore) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Score for a student exceeds the maximum score of {$maxScore}.",
+                    ], 422);
+                }
+            }
+
             // Get or create the oral participation assessment (first performance task)
             // Use correct teacher attribution
             $correctTeacherId = $this->getTeacherIdForClassSubject($class->id, $subjectId);
@@ -543,32 +584,30 @@ class OralParticipationController extends Controller
                 $assessment->update(['max_score' => $maxScore]);
             }
 
-            // Save scores
-            $successCount = 0;
+            // Save all scores in one upsert.
+            $now = now();
+            $scoreRows = [];
+
             foreach ($request->scores as $scoreData) {
-                $score = $scoreData['score'];
-
-                // Validate score doesn't exceed max
-                if ($score > $maxScore) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => "Score for a student exceeds the maximum score of {$maxScore}.",
-                    ], 422);
-                }
-
-                AssessmentScore::updateOrCreate(
-                    [
-                        'assessment_id' => $assessment->id,
-                        'student_id' => $scoreData['student_id'],
-                    ],
-                    [
-                        'score' => $score,
-                        'remarks' => 'Oral Participation',
-                    ]
-                );
-
-                $successCount++;
+                $scoreRows[] = [
+                    'assessment_id' => $assessment->id,
+                    'student_id' => (int) $scoreData['student_id'],
+                    'score' => (float) $scoreData['score'],
+                    'remarks' => 'Oral Participation',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
             }
+
+            if ($scoreRows !== []) {
+                AssessmentScore::upsert(
+                    $scoreRows,
+                    ['assessment_id', 'student_id'],
+                    ['score', 'remarks', 'updated_at']
+                );
+            }
+
+            $successCount = count($scoreRows);
 
             return response()->json([
                 'success' => true,
@@ -673,36 +712,60 @@ class OralParticipationController extends Controller
                 'assessment_date' => now()->toDateString(),
             ]);
 
-            $successCount = 0;
-            $invalidScores = [];
+            $invalidScoreEntries = [];
+            $scoreRows = [];
+            $now = now();
+
             foreach ($request->scores as $scoreData) {
                 $score = $scoreData['score'];
 
                 if ($score > $sessionMaxScore) {
-                    $student = Student::find($scoreData['student_id']);
-                    $studentName = $student ? $student->first_name.' '.$student->last_name : 'Unknown';
-                    $invalidScores[] = $studentName.' ('.$score.'/'.$sessionMaxScore.')';
+                    $invalidScoreEntries[] = [
+                        'student_id' => (int) $scoreData['student_id'],
+                        'score' => $score,
+                    ];
 
                     continue;
                 }
 
                 if ($score > 0) {
-                    AssessmentScore::create([
+                    $scoreRows[] = [
                         'assessment_id' => $assessment->id,
-                        'student_id' => $scoreData['student_id'],
-                        'score' => $score,
+                        'student_id' => (int) $scoreData['student_id'],
+                        'score' => (float) $score,
                         'remarks' => 'Oral Participation',
-                    ]);
-                    $successCount++;
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
                 }
             }
 
-            if (! empty($invalidScores)) {
+            if ($invalidScoreEntries !== []) {
+                // Resolve all offending student names in one query for the message.
+                $studentsById = Student::query()
+                    ->select(['id', 'first_name', 'last_name'])
+                    ->whereIn('id', array_column($invalidScoreEntries, 'student_id'))
+                    ->get()
+                    ->keyBy('id');
+
+                $invalidScores = array_map(function (array $entry) use ($studentsById): string {
+                    $student = $studentsById->get($entry['student_id']);
+                    $name = $student ? $student->first_name.' '.$student->last_name : 'Unknown';
+
+                    return $name.' ('.$entry['score'].'/'.$sessionMaxScore.')';
+                }, $invalidScoreEntries);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'The following scores exceed the maximum of '.$sessionMaxScore.': '.implode(', ', $invalidScores),
                 ], 422);
             }
+
+            if ($scoreRows !== []) {
+                AssessmentScore::insert($scoreRows);
+            }
+
+            $successCount = count($scoreRows);
 
             return response()->json([
                 'success' => true,

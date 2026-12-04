@@ -416,6 +416,32 @@ save endpoint validates and receives `remarks`, but `attendances` has no
 `remarks` column, so the value was always silently discarded. Either add the
 column + migration or remove the input; it is recorded here so it is not lost.
 
+### JSON endpoints audited; oral-participation batching; index cleanup (round 50)
+
+- **Audit widened to JSON/AJAX endpoints.** `PerformanceAuditTest` now also
+  sweeps the GET endpoints the page modules call: attendance get-students /
+  summary, assessment score-edit page, student grade history,
+  oral-participation index / students / session scores, both guardian-search
+  endpoints, classes-by-grade, dashboard chart data, section data and the
+  admin enrollment-create page. The sweep reports no lazy-load violations and
+  no statement repeated more than four times.
+- **Oral participation.** The index page lazy-loaded `scores` per assessment
+  and hydrated full student models for three columns; it now eager-loads
+  scores and selects only id/name/gender. `saveScores`, `quickSave` and
+  `appendScores` issued an `updateOrCreate`/`create` per score; they now
+  validate first (no partial writes on invalid input), resolve assessments in
+  one query and write with a single upsert/insert (deletes grouped per
+  assessment). A regression test asserts <=2 `assessment_scores` write
+  statements for a 10-row save.
+- **Redundant indexes removed.** Migration
+  `2026_12_06_000000_remove_redundant_indexes.php` drops 11 plain indexes now
+  served by the round-1 composites or by an existing unique index
+  (`attendances_class_idx`, `attendances_student_year_idx`,
+  `grades_student_year_idx`, `assessment_scores_student_idx`,
+  `enrollments_teacher_idx`, and peers). FK-maintained auto indexes are
+  deliberately left for a production-plan review. `SchemaIndexTest` now
+  asserts both the required composites and the absence of the redundant ones.
+
 ### Still to do (performance programme)
 
 - [ ] **Report-card .docx generation** still runs in the download request.

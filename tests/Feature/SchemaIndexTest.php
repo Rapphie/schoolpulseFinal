@@ -71,6 +71,39 @@ class SchemaIndexTest extends TestCase
         ];
     }
 
+    /**
+     * The composite indexes above replace these older plain indexes; keeping
+     * both would only add write cost and disk usage.
+     *
+     * @return array<string, array<int, string>>
+     */
+    private function removedIndexes(): array
+    {
+        return [
+            'assessment_scores' => [
+                'assessment_scores_student_idx',
+                'assessment_scores_student_profile_idx',
+            ],
+            'attendances' => [
+                'attendances_class_idx',
+                'attendances_student_profile_idx',
+                'attendances_student_year_idx',
+            ],
+            'classes' => [
+                'classes_section_year_idx',
+                'classes_teacher_idx',
+            ],
+            'enrollments' => [
+                'enrollments_class_idx',
+                'enrollments_teacher_idx',
+            ],
+            'grades' => [
+                'grades_student_profile_idx',
+                'grades_student_year_idx',
+            ],
+        ];
+    }
+
     public function test_performance_indexes_are_present(): void
     {
         $missing = [];
@@ -86,6 +119,23 @@ class SchemaIndexTest extends TestCase
         }
 
         $this->assertSame([], $missing, 'Missing performance indexes: '.implode(', ', $missing));
+    }
+
+    public function test_indexes_superseded_by_composites_are_removed(): void
+    {
+        $present = [];
+
+        foreach ($this->removedIndexes() as $table => $indexes) {
+            $this->assertTrue(Schema::hasTable($table), "Missing table {$table}");
+
+            foreach ($indexes as $index) {
+                if (Schema::hasIndex($table, $index)) {
+                    $present[] = "{$table}.{$index}";
+                }
+            }
+        }
+
+        $this->assertSame([], $present, 'Redundant indexes still present: '.implode(', ', $present));
     }
 
     /**

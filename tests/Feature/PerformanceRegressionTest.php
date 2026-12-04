@@ -49,6 +49,8 @@ class PerformanceRegressionTest extends TestCase
 
     private Subject $subject;
 
+    private Assessment $assessment;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -97,7 +99,7 @@ class PerformanceRegressionTest extends TestCase
         ]);
 
         $this->addStudents(10);
-        Assessment::create([
+        $this->assessment = Assessment::create([
             'class_id' => $this->class->id,
             'subject_id' => $this->subject->id,
             'teacher_id' => $this->teacher->id,
@@ -327,6 +329,50 @@ class PerformanceRegressionTest extends TestCase
 
         $this->assertLessThanOrEqual(2, count($writeQueries), 'Attendance save issued '.count($writeQueries).' attendance write statements for 10 students.');
         $this->assertSame(10, \App\Models\Attendance::query()->count());
+    }
+
+    public function test_oral_participation_save_uses_a_bulk_write_instead_of_one_write_per_row(): void
+    {
+        $studentIds = Student::where('student_id', 'LIKE', 'PERF-%')
+            ->orderBy('id')
+            ->limit(10)
+            ->pluck('id')
+            ->all();
+
+        $payload = [
+            'scores' => array_map(fn (int $studentId): array => [
+                'assessment_id' => $this->assessment->id,
+                'student_id' => $studentId,
+                'score' => 5,
+            ], $studentIds),
+        ];
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        $response = $this->actingAs($this->teacherUser)->post(
+            route('teacher.oral-participation.saveScores', $this->class),
+            $payload,
+            ['Accept' => 'application/json']
+        );
+
+        $log = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $response->assertOk();
+
+        $writeQueries = array_filter(
+            $log,
+            fn (array $entry): bool => (bool) preg_match('/^(insert|update|delete)\b/i', $entry['query'])
+                && str_contains(strtolower($entry['query']), 'assessment_scores')
+        );
+
+        $this->assertLessThanOrEqual(
+            2,
+            count($writeQueries),
+            'Oral participation save issued '.count($writeQueries).' assessment_scores write statements for 10 rows.'
+        );
+        $this->assertSame(10, \App\Models\AssessmentScore::query()->count());
     }
 
     public function test_feature_snapshot_persistence_is_a_single_upsert(): void

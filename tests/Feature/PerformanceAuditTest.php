@@ -70,6 +70,10 @@ class PerformanceAuditTest extends TestCase
 
     private LLC $llc;
 
+    private Assessment $assessment;
+
+    private Assessment $oralAssessment;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -266,6 +270,7 @@ class PerformanceAuditTest extends TestCase
         $scoreRows = [];
         foreach ($assessmentRows as $row) {
             $assessment = Assessment::create($row);
+            $this->assessment ??= $assessment;
             foreach ($this->students as $studentIndex => $student) {
                 $scoreRows[] = [
                     'assessment_id' => $assessment->id,
@@ -281,6 +286,18 @@ class PerformanceAuditTest extends TestCase
         foreach (array_chunk($scoreRows, 400) as $chunk) {
             DB::table('assessment_scores')->insert($chunk);
         }
+
+        $this->oralAssessment = Assessment::create([
+            'class_id' => $this->class->id,
+            'subject_id' => $this->subjects[0]->id,
+            'teacher_id' => $this->teacher->id,
+            'school_year_id' => $this->schoolYear->id,
+            'name' => 'Oral Participation',
+            'type' => Assessment::TYPE_ORAL_PARTICIPATION,
+            'max_score' => 10,
+            'quarter' => 1,
+            'assessment_date' => $now->copy()->subDays(3)->toDateString(),
+        ]);
 
         $this->llc = LLC::create([
             'subject_id' => $this->subjects[0]->id,
@@ -434,6 +451,9 @@ class PerformanceAuditTest extends TestCase
             'admin.subjects.show' => ['subject' => $subject],
             'admin.subjects.edit' => ['subject' => $subject],
             'admin.subjects.by_grade_level' => ['gradeLevel' => $gradeLevel],
+            'admin.chart-data' => [],
+            'admin.enrollment.create' => ['class' => $class],
+            'admin.enrollment.guardian.search' => ['q' => 'Learner'],
             'admin.teachers.index' => [],
             'admin.teachers.create' => [],
             // The teacher routes bind User models (not Teacher models).
@@ -451,6 +471,13 @@ class PerformanceAuditTest extends TestCase
             'teacher.attendance.take' => [],
             'teacher.attendance.pattern' => [],
             'teacher.attendance.summary' => ['class_id' => $class->id],
+            'teacher.attendance.get-students' => [
+                'section_id' => $section->id,
+                'subject_id' => 'all',
+                'date' => now()->toDateString(),
+            ],
+            'teacher.assessments.scores.edit' => ['class' => $class, 'assessment' => $this->assessment],
+            'teacher.students.grades' => ['student' => $student, 'sy' => $schoolYear->id],
             'teacher.students.index' => [],
             'teacher.students-overview' => [],
             'teacher.students.show' => ['student' => $student],
@@ -462,15 +489,17 @@ class PerformanceAuditTest extends TestCase
             'teacher.oral-participation.sections' => [],
             'teacher.oral-participation.selector' => [],
             'teacher.oral-participation.index' => ['class' => $class],
-            'teacher.oral-participation.students' => ['class' => $class],
+            'teacher.oral-participation.students' => ['class' => $class, 'subject_id' => $subject->id, 'quarter' => 1],
+            'teacher.oral-participation.session-scores' => ['class' => $class, 'assessment' => $this->oralAssessment],
             'teacher.schedules.index' => [],
             'teacher.enrollment.index' => [],
             'teacher.enrollment.class' => ['class' => $class],
-            'teacher.sections.by-grade-level' => [],
+            'teacher.enrollment.guardian.search' => ['q' => 'Learner'],
+            'teacher.sections.by-grade-level' => ['grade_level' => $gradeLevel->id],
             'teacher.classes.subjects' => ['class' => $class],
             'teacher.subjects.by-section' => ['section' => $section],
             'analytics.absenteeism' => [],
-            'analytics.classes-by-grade' => [],
+            'analytics.classes-by-grade' => ['grade_level_id' => $gradeLevel->id],
             'guardian.dashboard' => [],
             'guardian.attendance' => [],
             'guardian.grades' => [],
