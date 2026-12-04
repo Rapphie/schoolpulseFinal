@@ -6,23 +6,26 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Teacher\ExportAttendancePatternSf2Request;
 use App\Models\Classes;
 use App\Models\GradeLevel;
+use App\Models\ReportExport;
 use App\Models\Schedule;
 use App\Models\SchoolYear;
 use App\Models\Section;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
-use App\Services\Attendance\Sf2WorkbookExportService;
+use App\Services\Reports\ReportExportService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use PhpOffice\PhpSpreadsheet\IOFactory;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AttendanceController extends Controller
 {
+    public function __construct(
+        private readonly ReportExportService $reportExports,
+    ) {}
+
     public function attendancePattern(Request $request)
     {
         $teacher = Teacher::where('user_id', Auth::id())->firstOrFail();
@@ -142,7 +145,7 @@ class AttendanceController extends Controller
         return $summary;
     }
 
-    public function exportAttendancePattern(ExportAttendancePatternSf2Request $request): BinaryFileResponse|RedirectResponse
+    public function exportAttendancePattern(ExportAttendancePatternSf2Request $request): JsonResponse|RedirectResponse
     {
         $teacher = Teacher::where('user_id', Auth::id())->firstOrFail();
         $activeSchoolYear = SchoolYear::getRealActive();
@@ -174,34 +177,18 @@ class AttendanceController extends Controller
         $monthSlug = str_replace('-', '', $month);
         $fileName = "sf2_{$sectionSlug}_{$monthSlug}.xlsx";
 
-        try {
-            $exportService = new Sf2WorkbookExportService(
-                $section,
-                $month,
-                $schoolId,
-                $schoolName
-            );
-
-            $spreadsheet = $exportService->build();
-            $tempFile = tempnam(sys_get_temp_dir(), 'sf2_');
-
-            $writer = IOFactory::createWriter($spreadsheet, 'Xlsx');
-            $writer->save($tempFile);
-
-            return response()->download(
-                $tempFile,
-                $fileName,
-                ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
-            )->deleteFileAfterSend(true);
-        } catch (\Throwable $e) {
-            Log::error('AttendanceController@exportAttendancePattern SF2 export failed', [
-                'exception' => $e,
-                'section_id' => $sectionId,
+        $export = $this->reportExports->request(
+            (int) Auth::id(),
+            ReportExport::TYPE_SF2,
+            [
+                'section_id' => (int) $section->id,
                 'month' => $month,
-                'teacher_id' => $teacher->id,
-            ]);
+                'school_id' => $schoolId,
+                'school_name' => $schoolName,
+            ],
+            $fileName
+        );
 
-            return redirect()->back()->with('error', 'Failed to generate SF2 export: '.$e->getMessage());
-        }
+        return response()->json(['export' => $this->reportExports->payload($export)], 202);
     }
 }

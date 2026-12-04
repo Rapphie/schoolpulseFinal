@@ -33,6 +33,23 @@ npm install && npm run build   # builds frontend assets
 php artisan serve
 ```
 
+### Background queue
+
+Long-running work is queued instead of running inside page requests: report
+exports (`.xlsx`/`.csv`, SF2 workbooks), absenteeism analytics payloads,
+quarter-grade recalculation and the class-structure copy when a new school
+year is created. The queue connection is `database` (see `.env`), so run a
+worker next to the web server:
+
+```bash
+php artisan queue:work --tries=3
+```
+
+The export UI polls the status endpoint and downloads the generated artifact
+when it is ready; generated files live under `storage/app/private/exports/`.
+`php artisan schedule:run` (add it to cron) prunes export artifacts older than
+a day via `exports:prune`.
+
 ### Local development accounts
 
 Created by `DatabaseSeeder` (development only - never run it in production):
@@ -85,7 +102,8 @@ app/
   Exports/ Imports/     Excel import/export (maatwebsite/excel)
   Http/Controllers/     Admin / Teacher / Guardian / Auth controllers (thin)
   Http/Requests/        FormRequest validation objects
-  Jobs/                 Queued work (quarter grade recalculation)
+  Jobs/                 Queued work (report exports, analytics warming,
+                        quarter grade recalculation, school-year duplication)
   Livewire/             Interactive guardian + admin screens
   Mail/                 Transactional mail
   Models/               Eloquent models (relations + domain predicates only)

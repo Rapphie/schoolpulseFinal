@@ -1,0 +1,269 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\GenerateReportExportJob;
+use App\Models\Classes;
+use App\Models\Enrollment;
+use App\Models\GradeLevel;
+use App\Models\ReportExport;
+use App\Models\SchoolYear;
+use App\Models\Section;
+use App\Models\Student;
+use App\Models\StudentProfile;
+use App\Models\Teacher;
+use App\Models\User;
+use App\Services\Reports\ReportExportService;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/**
+ * The queued export pipeline: request -> job -> artifact -> download.
+ */
+class ReportExportTest extends TestCase
+{
+    private User $admin;
+
+    private User $otherAdmin;
+
+    private SchoolYear $schoolYear;
+
+    private Classes $class;
+
+    private Student $student;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->admin = User::where('role_id', 1)->firstOrFail();
+        $this->otherAdmin = User::factory()->create(['role_id' => 1]);
+
+        $this->schoolYear = SchoolYear::create([
+            'name' => '2098-2099-'.Str::random(4),
+            'start_date' => '2098-06-01',
+            'end_date' => '2099-03-31',
+            'is_active' => false,
+        ]);
+
+        $gradeLevel = GradeLevel::create(['name' => 'Export Grade '.Str::random(4), 'level' => 4]);
+        $section = Section::create(['name' => 'Export Section '.Str::random(4), 'grade_level_id' => $gradeLevel->id]);
+
+        $teacherUser = User::factory()->create(['role_id' => 2]);
+        $teacher = Teacher::create([
+            'user_id' => $teacherUser->id,
+            'phone' => '09170000009',
+            'gender' => 'female',
+            'date_of_birth' => '1990-01-01',
+            'qualification' => 'Bachelor of Education',
+            'status' => 'active',
+        ]);
+
+        $this->class = Classes::create([
+            'section_id' => $section->id,
+            'school_year_id' => $this->schoolYear->id,
+            'teacher_id' => $teacher->id,
+            'capacity' => 40,
+        ]);
+
+        $this->student = Student::create([
+            'student_id' => 'EXP-'.Str::random(6),
+            'first_name' => 'Export',
+            'last_name' => 'Learner',
+            'gender' => 'female',
+            'birthdate' => '2014-01-01',
+        ]);
+
+        $profile = StudentProfile::create([
+            'student_id' => $this->student->id,
+            'school_year_id' => $this->schoolYear->id,
+            'grade_level_id' => $gradeLevel->id,
+            'status' => StudentProfile::STATUS_ENROLLED,
+        ]);
+
+        Enrollment::create([
+            'student_id' => $this->student->id,
+            'class_id' => $this->class->id,
+            'school_year_id' => $this->schoolYear->id,
+            'student_profile_id' => $profile->id,
+            'enrollment_date' => '2098-06-01',
+            'status' => 'enrolled',
+        ]);
+    }
+
+    public function test_export_request_queues_a_job_and_downloads_the_artifact(): void
+    {
+        $response = $this->actingAs($this->admin)->post(
+            route('admin.reports.export.enrollees', ['school_year_id' => $this->schoolYear->id]),
+            [],
+            ['Accept' => 'application/json']
+        );
+
+        $response->assertStatus(202);
+
+        $exportId = $response->json('export.id');
+        $this->assertNotNull($exportId);
+
+        $status = $this->actingAs($this->admin)->get(route('exports.status', $exportId));
+        $status->assertOk();
+        $status->assertJsonPath('export.status', 'completed');
+        $status->assertJsonPath('export.is_ready', true);
+
+        $download = $this->actingAs($this->admin)->get(route('exports.download', $exportId));
+        $download->assertOk();
+        $this->assertStringContainsString('.xlsx', (string) $download->headers->get('content-disposition'));
+
+        $this->assertDatabaseHas('report_exports', [
+            'id' => $exportId,
+            'user_id' => $this->admin->id,
+            'type' => ReportExport::TYPE_ENROLLEES,
+            'status' => ReportExport::STATUS_COMPLETED,
+        ]);
+    }
+
+    public function test_export_artifact_contains_the_requested_rows(): void
+    {
+        $export = app(ReportExportService::class)->request(
+            (int) $this->admin->id,
+            ReportExport::TYPE_ENROLLEES,
+            ['school_year_id' => (int) $this->schoolYear->id],
+            'enrollees_test.xlsx'
+        );
+
+        $this->assertTrue($export->isCompleted(), (string) $export->error);
+
+        $absolutePath = Storage::disk($export->disk)->path($export->file_path);
+        $this->assertFileExists($absolutePath);
+
+        $reader = \PhpOffice\PhpSpreadsheet\IOFactory::load($absolutePath);
+        $sheet = $reader->getSheet(0);
+
+        $values = [];
+        foreach ($sheet->toArray() as $row) {
+            $values[] = implode('|', array_map(fn ($cell) => (string) $cell, $row));
+        }
+
+        $contents = implode("\n", $values);
+        $this->assertStringContainsString('Export Learner', $contents);
+    }
+
+    public function test_users_cannot_poll_or_download_another_users_export(): void
+    {
+        $export = app(ReportExportService::class)->request(
+            (int) $this->admin->id,
+            ReportExport::TYPE_ENROLLEES,
+            ['school_year_id' => (int) $this->schoolYear->id],
+            'enrollees_private.xlsx'
+        );
+
+        $this->actingAs($this->otherAdmin)
+            ->get(route('exports.status', $export->id))
+            ->assertForbidden();
+
+        $this->actingAs($this->otherAdmin)
+            ->get(route('exports.download', $export->id))
+            ->assertForbidden();
+    }
+
+    public function test_a_failed_generation_is_recorded_and_reported(): void
+    {
+        $export = ReportExport::create([
+            'user_id' => $this->admin->id,
+            'type' => ReportExport::TYPE_SF2,
+            'parameters' => ['section_id' => 999999, 'month' => '2026-01'],
+            'status' => ReportExport::STATUS_PENDING,
+            'file_name' => 'sf2_missing.xlsx',
+        ]);
+
+        $service = app(ReportExportService::class);
+
+        try {
+            $service->generate($export);
+            $this->fail('Generating an export for a missing section should fail.');
+        } catch (\Throwable) {
+            // Expected: the job records the failure and re-throws for retries.
+        }
+
+        $export->refresh();
+        $this->assertSame(ReportExport::STATUS_FAILED, $export->status);
+        $this->assertNotEmpty($export->error);
+
+        $this->actingAs($this->admin)
+            ->getJson(route('exports.status', $export->id))
+            ->assertOk()
+            ->assertJsonPath('export.status', 'failed')
+            ->assertJsonPath('export.is_ready', false);
+    }
+
+    public function test_export_request_dispatches_a_job_instead_of_generating_in_the_request(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+
+        $response = $this->actingAs($this->admin)->post(
+            route('admin.reports.export.enrollees', ['school_year_id' => $this->schoolYear->id]),
+            [],
+            ['Accept' => 'application/json']
+        );
+
+        $response->assertStatus(202);
+        $response->assertJsonPath('export.status', ReportExport::STATUS_PENDING);
+        $response->assertJsonPath('export.is_ready', false);
+
+        \Illuminate\Support\Facades\Queue::assertPushed(GenerateReportExportJob::class);
+
+        $export = ReportExport::query()->latest('id')->firstOrFail();
+        $this->assertSame(ReportExport::STATUS_PENDING, $export->status);
+        $this->assertNull($export->file_path);
+    }
+
+    public function test_prune_deletes_expired_exports_and_files(): void
+    {
+        $export = app(ReportExportService::class)->request(
+            (int) $this->admin->id,
+            ReportExport::TYPE_ENROLLEES,
+            ['school_year_id' => (int) $this->schoolYear->id],
+            'enrollees_expiring.xlsx'
+        );
+
+        $absolutePath = Storage::disk($export->disk)->path($export->file_path);
+        $this->assertFileExists($absolutePath);
+
+        $this->travelTo(now()->addDays(2));
+
+        $this->artisan('exports:prune')->assertSuccessful();
+
+        $this->assertDatabaseMissing('report_exports', ['id' => $export->id]);
+        $this->assertFileDoesNotExist($absolutePath);
+    }
+
+    public function test_export_creation_routes_are_post_only_and_status_routes_are_get(): void
+    {
+        $creationRoutes = [
+            'admin.reports.export.enrollees',
+            'admin.reports.export.attendance',
+            'admin.reports.export.grades',
+            'admin.reports.export.cumulative',
+            'admin.enrollment.exportAll',
+            'admin.enrollment.exportMine',
+            'teacher.enrollment.exportAll',
+            'teacher.enrollment.export',
+            'teacher.attendance.pattern.export',
+        ];
+
+        $routes = app('router')->getRoutes();
+
+        foreach ($creationRoutes as $name) {
+            $route = $routes->getByName($name);
+            $this->assertNotNull($route, "Route {$name} is missing.");
+            $this->assertContains('POST', $route->methods(), "Route {$name} must be POST.");
+            $this->assertNotContains('GET', $route->methods(), "Route {$name} must not be GET.");
+        }
+
+        foreach (['exports.status', 'exports.download'] as $name) {
+            $route = $routes->getByName($name);
+            $this->assertNotNull($route, "Route {$name} is missing.");
+            $this->assertContains('GET', $route->methods(), "Route {$name} must be GET.");
+        }
+    }
+}

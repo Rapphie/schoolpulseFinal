@@ -100,12 +100,12 @@ class AttendancePatternSf2ExportTest extends TestCase
         $this->createAttendance($maleStudent, '2025-06-03', 'absent');
         $this->createAttendance($femaleStudent, '2025-06-04', 'late');
 
-        $response = $this->actingAs($this->adviser->user)->get(route('teacher.attendance.pattern.export', [
+        $response = $this->exportSf2For($this->adviser->user, [
             'section_id' => $this->section->id,
             'month' => '2025-06',
             'school_id' => '123456',
             'school_name' => 'School Pulse High',
-        ]));
+        ]);
 
         $response->assertOk();
         $response->assertDownload('sf2_sapphire_202506.xlsx');
@@ -135,7 +135,7 @@ class AttendancePatternSf2ExportTest extends TestCase
     {
         $response = $this->actingAs($this->adviser->user)
             ->from(route('teacher.attendance.pattern'))
-            ->get(route('teacher.attendance.pattern.export', [
+            ->post(route('teacher.attendance.pattern.export', [
                 'section_id' => $this->section->id,
             ]));
 
@@ -144,7 +144,7 @@ class AttendancePatternSf2ExportTest extends TestCase
 
         $response = $this->actingAs($this->adviser->user)
             ->from(route('teacher.attendance.pattern'))
-            ->get(route('teacher.attendance.pattern.export', [
+            ->post(route('teacher.attendance.pattern.export', [
                 'month' => '2025-06',
             ]));
 
@@ -156,7 +156,7 @@ class AttendancePatternSf2ExportTest extends TestCase
     {
         $response = $this->actingAs($this->nonAdviserTeacher->user)
             ->from(route('teacher.attendance.pattern'))
-            ->get(route('teacher.attendance.pattern.export', [
+            ->post(route('teacher.attendance.pattern.export', [
                 'section_id' => $this->section->id,
                 'month' => '2025-06',
             ]));
@@ -172,10 +172,10 @@ class AttendancePatternSf2ExportTest extends TestCase
             $this->createStudent('Male'.$suffix, 'Student'.$suffix, 'male');
         }
 
-        $response = $this->actingAs($this->adviser->user)->get(route('teacher.attendance.pattern.export', [
+        $response = $this->exportSf2For($this->adviser->user, [
             'section_id' => $this->section->id,
             'month' => '2025-06',
-        ]));
+        ]);
 
         $response->assertOk();
         $response->assertDownload('sf2_sapphire_202506.xlsx');
@@ -213,10 +213,10 @@ class AttendancePatternSf2ExportTest extends TestCase
             $this->createAttendance($dropoutStudent, "2025-06-{$day}", 'absent');
         }
 
-        $response = $this->actingAs($this->adviser->user)->get(route('teacher.attendance.pattern.export', [
+        $response = $this->exportSf2For($this->adviser->user, [
             'section_id' => $this->section->id,
             'month' => '2025-06',
-        ]));
+        ]);
 
         $response->assertOk();
 
@@ -260,10 +260,10 @@ class AttendancePatternSf2ExportTest extends TestCase
         $this->createAttendanceForSubject($student, '2025-06-03', 'absent', $this->subject);
         $this->createAttendanceForSubject($student, '2025-06-03', 'present', $subject2);
 
-        $response = $this->actingAs($this->adviser->user)->get(route('teacher.attendance.pattern.export', [
+        $response = $this->exportSf2For($this->adviser->user, [
             'section_id' => $this->section->id,
             'month' => '2025-06',
-        ]));
+        ]);
 
         $response->assertOk();
 
@@ -298,10 +298,10 @@ class AttendancePatternSf2ExportTest extends TestCase
         $this->createAttendanceForSubject($student, '2025-06-03', 'absent', $this->subject);
         $this->createAttendanceForSubject($student, '2025-06-03', 'absent', $subject2);
 
-        $response = $this->actingAs($this->adviser->user)->get(route('teacher.attendance.pattern.export', [
+        $response = $this->exportSf2For($this->adviser->user, [
             'section_id' => $this->section->id,
             'month' => '2025-06',
-        ]));
+        ]);
 
         $response->assertOk();
 
@@ -336,10 +336,10 @@ class AttendancePatternSf2ExportTest extends TestCase
         $this->createAttendanceForSubject($student, '2025-06-03', 'late', $this->subject);
         $this->createAttendanceForSubject($student, '2025-06-03', 'present', $subject2);
 
-        $response = $this->actingAs($this->adviser->user)->get(route('teacher.attendance.pattern.export', [
+        $response = $this->exportSf2For($this->adviser->user, [
             'section_id' => $this->section->id,
             'month' => '2025-06',
-        ]));
+        ]);
 
         $response->assertOk();
 
@@ -374,10 +374,10 @@ class AttendancePatternSf2ExportTest extends TestCase
         $this->createAttendanceForSubject($student, '2025-06-03', 'present', $this->subject);
         $this->createAttendanceForSubject($student, '2025-06-03', 'late', $subject2);
 
-        $response = $this->actingAs($this->adviser->user)->get(route('teacher.attendance.pattern.export', [
+        $response = $this->exportSf2For($this->adviser->user, [
             'section_id' => $this->section->id,
             'month' => '2025-06',
-        ]));
+        ]);
 
         $response->assertOk();
 
@@ -387,6 +387,29 @@ class AttendancePatternSf2ExportTest extends TestCase
         $this->assertEmpty($sheet->getCell('E13')->getValue(), 'Day should not show T when late in non-first subject');
         $this->assertEmpty($sheet->getCell('AC13')->getValue(), 'Absent total should be blank');
         $this->assertEmpty($sheet->getCell('AD13')->getValue(), 'Tardy total should be blank');
+    }
+
+    /**
+     * Queue the SF2 export and return the completed download response.
+     */
+    private function exportSf2For(User $user, array $parameters): TestResponse
+    {
+        $queued = $this->actingAs($user)->post(
+            route('teacher.attendance.pattern.export', $parameters),
+            [],
+            ['Accept' => 'application/json']
+        );
+
+        $queued->assertStatus(202);
+
+        $export = $queued->json('export');
+        $this->assertIsArray($export);
+        $this->assertSame('completed', $export['status'] ?? null, (string) ($export['error'] ?? ''));
+
+        $download = $this->actingAs($user)->get($export['download_url']);
+        $download->assertOk();
+
+        return $download;
     }
 
     private function createTeacher(): Teacher

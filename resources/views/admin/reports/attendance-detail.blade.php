@@ -48,7 +48,7 @@
                 </select>
             </div>
             <div class="d-flex gap-2">
-                <a href="{{ route('admin.reports.export.attendance', ['school_year_id' => $currentSchoolYear?->id, 'grade_level_id' => $selectedGradeLevelId, 'class_id' => $selectedClassId, 'status' => $type !== 'records' ? $type : null]) }}"
+                <a data-async-export href="{{ route('admin.reports.export.attendance', ['school_year_id' => $currentSchoolYear?->id, 'grade_level_id' => $selectedGradeLevelId, 'class_id' => $selectedClassId, 'status' => $type !== 'records' ? $type : null]) }}"
                     class="btn btn-outline-primary" id="exportBtn">
                     <i data-feather="download" class="me-1"></i> Export
                 </a>

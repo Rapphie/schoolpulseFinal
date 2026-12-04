@@ -2,24 +2,26 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Exports\EnrolleesExport;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\Grade;
 use App\Models\GradeLevel;
 use App\Models\LLC;
+use App\Models\ReportExport;
 use App\Models\SchoolYear;
 use App\Models\Section;
 use App\Models\Subject;
 use App\Services\Report\ReportAnalyticsService;
+use App\Services\Reports\ReportExportService;
 use App\Support\Quarters;
 use Illuminate\Http\Request;
-use Maatwebsite\Excel\Facades\Excel;
+use Illuminate\Support\Facades\Auth;
 
 class AdminReportController extends Controller
 {
     public function __construct(
-        private ReportAnalyticsService $reportAnalytics
+        private ReportAnalyticsService $reportAnalytics,
+        private ReportExportService $reportExports,
     ) {}
 
     public function enrollees(Request $request)
@@ -149,15 +151,19 @@ class AdminReportController extends Controller
         $filenameParts[] = now()->format('Y-m-d');
 
         $filename = implode('_', array_filter($filenameParts));
-        $export = new EnrolleesExport(null, $grade ? (int) $grade : null, $schoolYearId ? (int) $schoolYearId : null);
 
-        switch ($format) {
-            case 'csv':
-                return Excel::download($export, $filename.'.csv', \Maatwebsite\Excel\Excel::CSV);
-            case 'xlsx':
-            default:
-                return Excel::download($export, $filename.'.xlsx');
-        }
+        $extension = $format === 'csv' ? 'csv' : 'xlsx';
+        $export = $this->reportExports->request(
+            (int) Auth::id(),
+            ReportExport::TYPE_ENROLLEES,
+            [
+                'grade' => $grade ? (int) $grade : null,
+                'school_year_id' => $schoolYearId ? (int) $schoolYearId : null,
+            ],
+            $filename.'.'.$extension
+        );
+
+        return response()->json(['export' => $this->reportExports->payload($export)], 202);
     }
 
     public function attendanceReport(Request $request)
@@ -327,20 +333,21 @@ class AdminReportController extends Controller
         $filenameParts[] = now()->format('Y-m-d');
 
         $filename = implode('_', array_filter($filenameParts));
-        $export = new \App\Exports\AttendanceExport(
-            $schoolYearId ? (int) $schoolYearId : null,
-            $gradeLevelId ? (int) $gradeLevelId : null,
-            $classId ? (int) $classId : null,
-            $status
+
+        $extension = $format === 'csv' ? 'csv' : 'xlsx';
+        $export = $this->reportExports->request(
+            (int) Auth::id(),
+            ReportExport::TYPE_ATTENDANCE,
+            [
+                'school_year_id' => $schoolYearId ? (int) $schoolYearId : null,
+                'grade_level_id' => $gradeLevelId ? (int) $gradeLevelId : null,
+                'class_id' => $classId ? (int) $classId : null,
+                'status' => $status,
+            ],
+            $filename.'.'.$extension
         );
 
-        switch ($format) {
-            case 'csv':
-                return Excel::download($export, $filename.'.csv', \Maatwebsite\Excel\Excel::CSV);
-            case 'xlsx':
-            default:
-                return Excel::download($export, $filename.'.xlsx');
-        }
+        return response()->json(['export' => $this->reportExports->payload($export)], 202);
     }
 
     public function grades(Request $request)
@@ -509,20 +516,21 @@ class AdminReportController extends Controller
         $filenameParts[] = now()->format('Y-m-d');
 
         $filename = implode('_', array_filter($filenameParts));
-        $export = new \App\Exports\GradesExport(
-            $schoolYearId ? (int) $schoolYearId : null,
-            $gradeLevelId ? (int) $gradeLevelId : null,
-            $classId ? (int) $classId : null,
-            $filterType
+
+        $extension = $format === 'csv' ? 'csv' : 'xlsx';
+        $export = $this->reportExports->request(
+            (int) Auth::id(),
+            ReportExport::TYPE_GRADES,
+            [
+                'school_year_id' => $schoolYearId ? (int) $schoolYearId : null,
+                'grade_level_id' => $gradeLevelId ? (int) $gradeLevelId : null,
+                'class_id' => $classId ? (int) $classId : null,
+                'filter_type' => $filterType,
+            ],
+            $filename.'.'.$extension
         );
 
-        switch ($format) {
-            case 'csv':
-                return Excel::download($export, $filename.'.csv', \Maatwebsite\Excel\Excel::CSV);
-            case 'xlsx':
-            default:
-                return Excel::download($export, $filename.'.xlsx');
-        }
+        return response()->json(['export' => $this->reportExports->payload($export)], 202);
     }
 
     public function cumulative(Request $request)
@@ -604,23 +612,20 @@ class AdminReportController extends Controller
         $filenameParts[] = now()->format('Y-m-d');
 
         $filename = implode('_', array_filter($filenameParts));
-        $export = new \App\Exports\CumulativeExport(
-            $schoolYearId ? (int) $schoolYearId : null,
-            $gradeLevelId ? (int) $gradeLevelId : null,
-            $classId ? (int) $classId : null
+
+        $extension = $format === 'csv' ? 'csv' : 'xlsx';
+        $export = $this->reportExports->request(
+            (int) Auth::id(),
+            ReportExport::TYPE_CUMULATIVE,
+            [
+                'school_year_id' => $schoolYearId ? (int) $schoolYearId : null,
+                'grade_level_id' => $gradeLevelId ? (int) $gradeLevelId : null,
+                'class_id' => $classId ? (int) $classId : null,
+            ],
+            $filename.'.'.$extension
         );
 
-        switch ($format) {
-            case 'csv':
-                // CSV doesn't support multiple sheets, export first sheet only
-                return Excel::download(new \App\Exports\EnrolleesExport(
-                    $schoolYearId ? (int) $schoolYearId : null,
-                    $gradeLevelId ? (int) $gradeLevelId : null
-                ), $filename.'.csv', \Maatwebsite\Excel\Excel::CSV);
-            case 'xlsx':
-            default:
-                return Excel::download($export, $filename.'.xlsx');
-        }
+        return response()->json(['export' => $this->reportExports->payload($export)], 202);
     }
 
     public function leastLearned(Request $request)

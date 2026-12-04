@@ -95,13 +95,19 @@ class EnrolleesExportTest extends TestCase
             'status' => 'enrolled',
         ]);
 
-        $response = $this->actingAs($this->admin)->get(route('admin.reports.export.enrollees', [
+        $response = $this->actingAs($this->admin)->post(route('admin.reports.export.enrollees', [
             'format' => 'csv',
             'school_year_id' => $schoolYear->id,
-        ]));
+        ]), [], ['Accept' => 'application/json']);
 
-        $response->assertStatus(200);
-        $contentDisposition = (string) $response->headers->get('content-disposition');
+        $response->assertStatus(202);
+
+        $queuedExport = $response->json('export');
+        $this->assertSame('completed', $queuedExport['status'] ?? null, (string) ($queuedExport['error'] ?? ''));
+
+        $download = $this->actingAs($this->admin)->get($queuedExport['download_url']);
+        $download->assertOk();
+        $contentDisposition = (string) $download->headers->get('content-disposition');
         $this->assertStringContainsString('.csv', $contentDisposition);
 
         $export = new EnrolleesExport(null, null, $schoolYear->id);

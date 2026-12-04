@@ -194,7 +194,7 @@
         <div class="card-header d-flex justify-content-between align-items-center">
             <h6 class="m-0 font-weight-bold text-primary">Sections &amp; Enrollment Detail</h6>
             <div class="d-flex gap-2">
-                <a class="btn btn-sm btn-outline-primary" id="enrolleesExportLink"
+                <a class="btn btn-sm btn-outline-primary" id="enrolleesExportLink" data-async-export
                     href="{{ route('admin.reports.export.enrollees') }}">
                     <i data-feather="download"></i> Export
                 </a>

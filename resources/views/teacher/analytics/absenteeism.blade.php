@@ -396,7 +396,11 @@
                     $fallbackMessage =
                         'Unable to load student risk data. Please ensure the prediction service is running.';
 
-                    if (($analyticsScopeMode ?? null) === 'none') {
+                    if (! empty($analyticsPending ?? false)) {
+                        $fallbackTitle = 'Preparing analytics…';
+                        $fallbackMessage =
+                            'The analytics snapshot is being generated in the background. This page refreshes automatically when it is ready.';
+                    } elseif (($analyticsScopeMode ?? null) === 'none') {
                         $fallbackTitle = 'No Analytics Available:';
                         $fallbackMessage =
                             $analyticsAccessNotice ??
@@ -450,6 +454,7 @@
             'flagUrl' => route('teacher.analytics.intervention.flag'),
             'mendUrl' => route('teacher.analytics.intervention.mend', ':id'),
             'reopenUrl' => route('teacher.analytics.intervention.reopen', ':id'),
+            'analyticsPending' => (bool) ($analyticsPending ?? false),
         ];
     @endphp
     <script type="application/json" id="absenteeism-page-data">@json($absenteeismPageData)</script>

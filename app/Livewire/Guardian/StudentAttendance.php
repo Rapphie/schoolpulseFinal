@@ -94,8 +94,9 @@ class StudentAttendance extends Component
 
         $selectedStudentSummary = $this->guardianService->studentSummary($selectedStudent, $activeSchoolYear);
         $summaryQuery = $this->attendanceQuery(false, $selectedStudent);
-        $summaryRecords = $summaryQuery->get();
-        $attendanceSummaryCards = $this->guardianService->attendanceSummaryWithPercentages($summaryRecords);
+        $attendanceSummaryCards = $this->guardianService->attendanceSummaryCards(
+            $this->guardianService->attendanceStatusCounts($summaryQuery)
+        );
 
         $recordsQuery = $this->attendanceQuery(true, $selectedStudent);
         $attendanceRecords = $recordsQuery

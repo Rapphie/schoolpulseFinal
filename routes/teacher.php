@@ -46,9 +46,9 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:teacher']]
         // Enrollment Management (protected by enrollment.enabled middleware)
         Route::middleware(['enrollment.enabled'])->group(function () {
             Route::get('/enrollment', [EnrollmentController::class, 'index'])->name('enrollment.index');
-            Route::get('/enrollment/export-all', [EnrollmentController::class, 'exportAll'])->name('enrollment.exportAll');
+            Route::post('/enrollment/export-all', [EnrollmentController::class, 'exportAll'])->name('enrollment.exportAll');
             Route::get('/enrollment/guardian-search', [EnrollmentController::class, 'searchGuardians'])->name('enrollment.guardian.search');
-            Route::get('enrollment/{class}/export', [EnrollmentController::class, 'export'])->name('enrollment.export');
+            Route::post('enrollment/{class}/export', [EnrollmentController::class, 'export'])->name('enrollment.export');
             Route::get('enrollment/class/{class}', [EnrollmentController::class, 'getEnrollmentsByClass'])->name('enrollment.class');
             Route::post('enrollment/store-past-student', [EnrollmentController::class, 'storePastStudent'])->name('enrollment.storePastStudent');
             Route::post('/enrollment', [EnrollmentController::class, 'store'])->name('enrollment.store');
@@ -89,7 +89,6 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:teacher']]
         Route::post('/classes/{class}/store-schedule', [TeacherClassController::class, 'storeSchedule'])->name('classes.schedule.store');
         Route::delete('/classes/{class}/schedules/{schedule}', [TeacherClassController::class, 'destroySchedule'])->name('classes.schedule.destroy');
         Route::put('/classes/{class}/rename-section', [TeacherClassController::class, 'renameSection'])->name('classes.section.rename');
-        Route::get('/sections/{section}/students', [TeacherClassController::class, 'getStudentsForSection'])->name('sections.students');
 
         // Schedules & Students
         Route::get('/schedules', [TeacherScheduleController::class, 'index'])->name('schedules.index');
@@ -103,8 +102,6 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:teacher']]
         // Section & Subject Queries
         Route::get('/sections-by-grade-level', [TeacherClassController::class, 'getSectionsByGradeLevel'])->name('sections.by-grade-level');
         Route::get('/sections/{section}/subjects', [TeacherSectionsController::class, 'getSubjectsBySection'])->name('subjects.by-section');
-        Route::get('/sections/{section}/grades', [TeacherClassController::class, 'getGradesForSection'])->name('grades.by-section');
-        Route::get('/sections/{section}/students-list', [TeacherClassController::class, 'getStudentsBySection'])->name('students.by-section');
 
         // File Uploads
         Route::post('/upload-class-record', [ClassRecordController::class, 'upload'])->name('class-record.upload');
@@ -131,7 +128,7 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:teacher']]
             Route::delete('/{id}/delete', [TeacherAttendanceController::class, 'destroyAttendance'])->name('delete');
             Route::get('/summary', [TeacherAttendanceController::class, 'getAttendanceSummary'])->name('summary');
             Route::get('/pattern', [\App\Http\Controllers\Teacher\AttendanceController::class, 'attendancePattern'])->name('pattern');
-            Route::get('/export', [\App\Http\Controllers\Teacher\AttendanceController::class, 'exportAttendancePattern'])->name('pattern.export');
+            Route::post('/export', [\App\Http\Controllers\Teacher\AttendanceController::class, 'exportAttendancePattern'])->name('pattern.export');
         });
 
         // Analytics

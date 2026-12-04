@@ -56,8 +56,8 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:admin']], 
         // Class Management
         Route::prefix('enrollment')->name('enrollment.')->group(function () {
             Route::get('/', [TeacherEnrollmentController::class, 'index'])->name('index');
-            Route::get('/export-all', [TeacherEnrollmentController::class, 'exportAll'])->name('exportAll');
-            Route::get('/export-mine', [TeacherEnrollmentController::class, 'exportMine'])->name('exportMine');
+            Route::post('/export-all', [TeacherEnrollmentController::class, 'exportAll'])->name('exportAll');
+            Route::post('/export-mine', [TeacherEnrollmentController::class, 'exportMine'])->name('exportMine');
             Route::get('/guardian-search', [TeacherEnrollmentController::class, 'searchGuardians'])->name('guardian.search');
             Route::post('/', [TeacherEnrollmentController::class, 'store'])->name('page.store');
             Route::post('/store-past-student', [TeacherEnrollmentController::class, 'storePastStudent'])->name('page.storePastStudent');
@@ -152,10 +152,10 @@ Route::group(['middleware' => ['auth', 'password.force-change', 'role:admin']], 
 
             // Export Reports
             Route::prefix('export')->name('export.')->group(function () {
-                Route::get('enrollees/export', [AdminReportController::class, 'exportEnrollees'])->name('enrollees');
-                Route::get('attendance', [AdminReportController::class, 'exportAttendance'])->name('attendance');
-                Route::get('grades', [AdminReportController::class, 'exportGrades'])->name('grades');
-                Route::get('cumulative', [AdminReportController::class, 'exportCumulative'])->name('cumulative');
+                Route::post('enrollees/export', [AdminReportController::class, 'exportEnrollees'])->name('enrollees');
+                Route::post('attendance', [AdminReportController::class, 'exportAttendance'])->name('attendance');
+                Route::post('grades', [AdminReportController::class, 'exportGrades'])->name('grades');
+                Route::post('cumulative', [AdminReportController::class, 'exportCumulative'])->name('cumulative');
             });
         });
         // Note: settings routes handled by Admin\SettingController above

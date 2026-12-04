@@ -69,11 +69,11 @@ class Dashboard extends Component
             ? $gradesByQuarter->get($latestQuarterLabel, collect())
             : collect();
 
-        $attendanceRecords = $this->guardianService->attendanceRecords($selectedStudent, $activeSchoolYear);
-        $attendanceSummary = $this->guardianService->attendanceSummary($attendanceRecords);
+        $attendanceSummary = $this->guardianService->attendanceStatusCounts(
+            $this->guardianService->attendanceQuery($selectedStudent, $activeSchoolYear)
+        );
         $attendanceRate = $this->guardianService->attendanceRate($attendanceSummary);
-        $recentAttendanceRecords = $attendanceRecords
-            ->take(10)
+        $recentAttendanceRecords = $this->guardianService->attendanceRecords($selectedStudent, $activeSchoolYear)
             ->map(fn ($attendance): array => $this->guardianService->formatAttendanceRecord($attendance));
 
         $recentActivities = $this->guardianService->recentActivities($selectedStudent, $activeSchoolYear, 8);

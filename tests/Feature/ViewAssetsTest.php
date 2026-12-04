@@ -46,6 +46,41 @@ class ViewAssetsTest extends TestCase
     }
 
     /**
+     * Export links must be wired to the async export handler, otherwise the
+     * browser would issue a plain GET to a POST-only route.
+     */
+    public function test_export_links_use_the_async_export_handler(): void
+    {
+        $exportViews = [
+            'admin/reports/attendance.blade.php',
+            'admin/reports/attendance-detail.blade.php',
+            'admin/reports/cumulative.blade.php',
+            'admin/reports/enrollees.blade.php',
+            'admin/reports/grades.blade.php',
+            'admin/reports/grades-detail.blade.php',
+            'teacher/attendance/pattern.blade.php',
+            'teacher/enrollment/index.blade.php',
+            'teacher/enrollment/partials/enrollment-table.blade.php',
+        ];
+
+        $offenders = [];
+        foreach ($exportViews as $view) {
+            $path = resource_path('views/'.$view);
+            $this->assertFileExists($path);
+
+            if (! str_contains((string) file_get_contents($path), 'data-async-export')) {
+                $offenders[] = $view;
+            }
+        }
+
+        $this->assertSame([], $offenders, 'Export links not wired to async handler: '.implode(', ', $offenders));
+        $this->assertStringContainsString(
+            'layout/async-export',
+            (string) file_get_contents(resource_path('js/app.js'))
+        );
+    }
+
+    /**
      * Every @vite() entry must resolve: the path must exist in the project
      * and (when a production build manifest is present) be part of the build.
      * This catches doubled path prefixes and page modules added to Blade but

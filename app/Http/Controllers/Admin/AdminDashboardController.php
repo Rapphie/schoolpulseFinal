@@ -6,13 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ActivateSchoolYearRequest;
 use App\Http\Requests\Admin\StoreSchoolYearRequest;
 use App\Http\Requests\Admin\UpdateSchoolYearRequest;
+use App\Jobs\DuplicateSchoolYearStructureJob;
 use App\Models\Attendance;
 use App\Models\Classes;
 use App\Models\Enrollment;
 use App\Models\Schedule;
 use App\Models\SchoolYear;
 use App\Models\SchoolYearQuarter;
-use App\Models\Subject;
 use App\Models\Teacher;
 use App\Services\QuarterLockService;
 use App\Support\AdminViewSchoolYear;
@@ -342,60 +342,22 @@ class AdminDashboardController extends Controller
             // Get the real globally active school year (for class duplication source).
             $previousActiveSchoolYear = SchoolYear::getRealActive();
 
-            // Wrap class/schedule duplication in a transaction for data integrity
-            $newSchoolYear = DB::transaction(function () use ($data, $startDate, $endDate, $previousActiveSchoolYear) {
-                $newSchoolYear = SchoolYear::create([
-                    'name' => $startDate->format('Y').'-'.$endDate->format('Y'),
-                    'start_date' => $data['start_date'],
-                    'end_date' => $data['end_date'],
-                    'is_active' => $data['is_active'],
-                ]);
+            $newSchoolYear = DB::transaction(fn () => SchoolYear::create([
+                'name' => $startDate->format('Y').'-'.$endDate->format('Y'),
+                'start_date' => $data['start_date'],
+                'end_date' => $data['end_date'],
+                'is_active' => $data['is_active'],
+            ]));
 
-                // If there was a previous active school year, duplicate its classes for the new school year
-                if ($previousActiveSchoolYear) {
-                    $previousClasses = Classes::where('school_year_id', $previousActiveSchoolYear->id)
-                        ->with('section.gradeLevel')
-                        ->get();
-
-                    foreach ($previousClasses as $class) {
-                        $newClass = Classes::create([
-                            'section_id' => $class->section_id,
-                            'school_year_id' => $newSchoolYear->id,
-                            'teacher_id' => $class->teacher_id,
-                            'capacity' => $class->capacity,
-                        ]);
-
-                        // For Grade 1, 2, 3: Auto-create schedules with the adviser as teacher for all subjects
-                        $gradeLevel = optional($class->section)->gradeLevel;
-                        $gradeValue = optional($gradeLevel)->level;
-
-                        if (! is_null($gradeValue) && in_array($gradeValue, [1, 2, 3]) && $class->teacher_id) {
-                            $subjects = Subject::where('grade_level_id', $class->section->grade_level_id)->get();
-                            $scheduleRows = [];
-
-                            foreach ($subjects as $subject) {
-                                $scheduleRows[] = [
-                                    'class_id' => $newClass->id,
-                                    'subject_id' => $subject->id,
-                                    'teacher_id' => $class->teacher_id,
-                                    'day_of_week' => json_encode(['monday', 'tuesday', 'wednesday', 'thursday', 'friday']),
-                                    'start_time' => '00:00',
-                                    'end_time' => '00:00',
-                                    'room' => null,
-                                    'created_at' => now(),
-                                    'updated_at' => now(),
-                                ];
-                            }
-
-                            if (! empty($scheduleRows)) {
-                                Schedule::insert($scheduleRows);
-                            }
-                        }
-                    }
-                }
-
-                return $newSchoolYear;
-            });
+            // Copying every class/schedule is not part of the create request;
+            // the queued job does it in the background (inline under the sync
+            // queue used by tests and the CLI).
+            if ($previousActiveSchoolYear) {
+                DuplicateSchoolYearStructureJob::dispatch(
+                    (int) $newSchoolYear->id,
+                    (int) $previousActiveSchoolYear->id
+                );
+            }
 
             if (! empty($data['is_active'])) {
                 AdminViewSchoolYear::clear();

@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\Teacher;
 
-use App\Exports\EnrolleesExport;
-use App\Exports\TeacherEnrolleesReport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Teacher\SearchGuardiansRequest;
 use App\Http\Requests\Teacher\StoreEnrollmentRequest;
@@ -13,10 +11,12 @@ use App\Models\Enrollment;
 use App\Models\Grade;
 use App\Models\GradeLevel;
 use App\Models\Guardian;
+use App\Models\ReportExport;
 use App\Models\SchoolYear;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\Enrollment\EnrollmentPageDataService;
+use App\Services\Reports\ReportExportService;
 use App\Services\StudentEnrollmentService;
 use App\Services\StudentProfileService;
 use Illuminate\Http\RedirectResponse;
@@ -24,13 +24,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Maatwebsite\Excel\Facades\Excel;
 
 class EnrollmentController extends Controller
 {
     public function __construct(
         private StudentEnrollmentService $studentEnrollment,
-        private EnrollmentPageDataService $enrollmentPageData
+        private EnrollmentPageDataService $enrollmentPageData,
+        private ReportExportService $reportExports,
     ) {}
 
     public function getEnrollmentsByClass(Request $request, Classes $class)
@@ -49,10 +49,17 @@ class EnrollmentController extends Controller
         $activeSchoolYear = SchoolYear::where('is_active', true)->first();
         $schoolYear = $activeSchoolYear ? $activeSchoolYear->name : 'current';
 
-        return Excel::download(
-            new EnrolleesExport($class->id, null, $class->school_year_id),
+        $export = $this->reportExports->request(
+            (int) Auth::id(),
+            ReportExport::TYPE_ENROLLEES,
+            [
+                'class_id' => (int) $class->id,
+                'school_year_id' => (int) $class->school_year_id,
+            ],
             "enrollees_SY_{$schoolYear}.xlsx"
         );
+
+        return response()->json(['export' => $this->reportExports->payload($export)], 202);
     }
 
     public function searchGuardians(SearchGuardiansRequest $request)
@@ -543,7 +550,14 @@ class EnrollmentController extends Controller
             $schoolYearName = $schoolYearId ? optional(SchoolYear::find($schoolYearId))->name : 'current';
             $fileName = 'all_enrollees_SY_'.str_replace(' ', '_', $schoolYearName).'.xlsx';
 
-            return Excel::download(new EnrolleesExport(null, null, $schoolYearId), $fileName);
+            $export = $this->reportExports->request(
+                (int) Auth::id(),
+                ReportExport::TYPE_ENROLLEES,
+                ['school_year_id' => $schoolYearId ? (int) $schoolYearId : null],
+                $fileName
+            );
+
+            return response()->json(['export' => $this->reportExports->payload($export)], 202);
         }
 
         $teacher = Auth::user()->teacher;
@@ -551,11 +565,18 @@ class EnrollmentController extends Controller
             return redirect()->back()->with('error', 'Teacher profile not found.');
         }
 
-        $activeSchoolYear = \App\Models\SchoolYear::where('is_active', true)->first();
+        $activeSchoolYear = SchoolYear::where('is_active', true)->first();
         $schoolYear = $activeSchoolYear ? $activeSchoolYear->name : 'current';
         $fileName = "{$teacher->user->last_name}_All_Enrollees_SY_{$schoolYear}.xlsx";
 
-        return Excel::download(new TeacherEnrolleesReport($teacher->id), $fileName);
+        $export = $this->reportExports->request(
+            (int) Auth::id(),
+            ReportExport::TYPE_TEACHER_ENROLLEES,
+            ['teacher_id' => (int) $teacher->id],
+            $fileName
+        );
+
+        return response()->json(['export' => $this->reportExports->payload($export)], 202);
     }
 
     public function exportMine()
@@ -573,7 +594,17 @@ class EnrollmentController extends Controller
 
         $fileName = 'admin_'.$adminUserId.'_enrollees_SY_'.str_replace(' ', '_', $activeSchoolYear->name).'.xlsx';
 
-        return Excel::download(new EnrolleesExport(null, null, $activeSchoolYear->id, $adminUserId), $fileName);
+        $export = $this->reportExports->request(
+            (int) $adminUserId,
+            ReportExport::TYPE_ENROLLEES,
+            [
+                'school_year_id' => (int) $activeSchoolYear->id,
+                'enrolled_by_user_id' => (int) $adminUserId,
+            ],
+            $fileName
+        );
+
+        return response()->json(['export' => $this->reportExports->payload($export)], 202);
     }
 
     private function isAdminEnrollmentContext(): bool

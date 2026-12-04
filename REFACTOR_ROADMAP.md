@@ -342,25 +342,55 @@ LLC (teacher/year/created), and student name ordering.
 - `ViewAssetsTest` - Vite entry resolution (also catches the doubled-prefix
   bug above).
 
+### Background work off the request path (round 48)
+
+The "processing mid-request" item is now resolved for everything heavy enough
+to matter:
+
+- **Queued report exports.** New `report_exports` table + `ReportExport`
+  model + `GenerateReportExportJob` + `ReportExportService`. All export
+  endpoints (`enrollees`, `attendance`, `grades`, `cumulative`, SF2
+  workbooks, teacher enrollees) are POST-only, validate/authorize, create a
+  `pending` record and dispatch the job. The job writes the artifact under
+  `storage/app/private/exports/{user}/` and marks the record
+  completed/failed. Pages poll `exports.status` and then hit
+  `exports.download`; `resources/js/layout/async-export.js` drives the whole
+  flow from `[data-async-export]` links with a spinner, bounded polling and a
+  toast on failure. `exports:prune` (scheduled daily) deletes artifacts after
+  24h. When the queue connection is `sync` (tests/CLI) the job runs inline, so
+  the API returns an already-completed export.
+- **Absenteeism analytics warming.** A cache-miss page no longer calls the
+  Python feature-tables endpoint inline. `WarmAbsenteeismAnalyticsJob` fills
+  the cache; the request renders a "preparing" state and the page refreshes
+  (bounded by a sessionStorage attempt counter) until the payload exists.
+  Cache-hit requests keep the existing health-check path.
+- **School-year structure duplication.** Creating a school year commits the
+  year and dispatches `DuplicateSchoolYearStructureJob` for the class and
+  Grade 1-3 schedule copy.
+- **Dead bulk endpoints removed.** `teacher.grades.by-section`,
+  `teacher.students.by-section` and `teacher.sections.students` were unused
+  and hydrated unbounded result sets; removed with their controller methods.
+- **Guardian attendance counting.** The guardian dashboard/attendance
+  components loaded every attendance row for the year to count statuses in
+  PHP; `GuardianService::attendanceStatusCounts()` now groups on the database,
+  with the recent-records query limited to 10.
+
+New guards: `ReportExportTest` (queue -> artifact -> download, owner-only
+access, recorded failures, pruning, POST-only export routes) and a
+`ViewAssetsTest` check that every export link is wired to the async handler.
+
 ### Still to do (performance programme)
 
-- [ ] **Background jobs for heavy request work.** SF2 workbook generation,
-  report-card .docx generation, cumulative/grades/attendance Excel exports,
-  class-record/report-card imports and the absenteeism analytics payload
-  currently run inside the request. Move them to queued jobs with a stored
-  artifact/download-ready state and polling UI (queue connection is already
-  `database`; grade recalculation is already queued).
-- [ ] **Cursor/chunk processing for remaining large reads.**
-  `TeacherClassController::getGradesForSection` still hydrates all grades for
-  a section in one JSON response (endpoint may be dead - confirm before
-  deleting/streaming); review `GuardianService` and
-  `EnrollmentPageDataService` attendance reads.
-- [ ] **Remove redundant single-column indexes** superseded by the new
-  composite ones (MySQL never needs both) once production query plans have
-  been confirmed on real data.
-- [ ] **Queue-backed analytics warming.** Cache-miss requests still call the
-  Python feature-tables endpoint synchronously (15s timeout); pre-warm the
-  cache from a job/command so page requests always hit the cache.
+- [ ] **Report-card .docx generation** still runs in the download request.
+  It is a single small document per click (sub-second), so it is intentionally
+  left synchronous; revisit only if templates grow.
+- [ ] **Class-record / report-card imports** parse the uploaded spreadsheet in
+  the request. The preview flow needs the parsed rows back immediately;
+  the write step is bounded by class size. Revisit if imports move to large
+  batches.
+- [ ] **Remove redundant single-column indexes** superseded by the composite
+  ones (MySQL never needs both) once production query plans have been
+  confirmed on real data.
 
 ## Verification commands
 

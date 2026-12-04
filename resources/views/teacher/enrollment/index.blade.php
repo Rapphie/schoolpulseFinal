@@ -84,7 +84,7 @@
             </div>
             <div class="d-flex gap-2">
                 @if ($isAdminEnrollmentContext && $enrollmentExportMineRoute)
-                    <a href="{{ route($enrollmentExportMineRoute) }}" class="btn btn-outline-secondary btn-sm"
+                    <a data-async-export href="{{ route($enrollmentExportMineRoute) }}" class="btn btn-outline-secondary btn-sm"
                         id="myEnrollmentsDownloadButton">
                         My Enrollments
                     </a>
@@ -96,7 +96,7 @@
                         {{ $enrollmentOwnerLabel }}
                     </button>
                 @endif
-                <a href="{{ route($enrollmentExportAllRoute, ['school_year_id' => $currentSchoolYear?->id]) }}"
+                <a data-async-export href="{{ route($enrollmentExportAllRoute, ['school_year_id' => $currentSchoolYear?->id]) }}"
                     class="btn btn-outline-secondary btn-sm">
                     Download Enrollees
                 </a>

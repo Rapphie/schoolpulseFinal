@@ -35,25 +35,41 @@ class AdminEnrollmentExportRoutesTest extends TestCase
         ]);
     }
 
-    public function test_admin_export_all_enrollees_route_returns_download_response(): void
+    public function test_admin_export_all_enrollees_route_queues_an_export_and_downloads_it(): void
     {
-        $response = $this->actingAs($this->admin)
-            ->get(route('admin.enrollment.exportAll', [
+        $queued = $this->actingAs($this->admin)->post(
+            route('admin.enrollment.exportAll', [
                 'school_year_id' => $this->schoolYear->id,
-            ]));
+            ]),
+            [],
+            ['Accept' => 'application/json']
+        );
 
-        $response->assertStatus(200);
-        $this->assertNotNull($response->headers->get('content-disposition'));
-        $this->assertStringContainsString('.xlsx', $response->headers->get('content-disposition'));
+        $queued->assertStatus(202);
+        $export = $queued->json('export');
+        $this->assertSame('completed', $export['status'] ?? null, (string) ($export['error'] ?? ''));
+
+        $download = $this->actingAs($this->admin)->get($export['download_url']);
+        $download->assertOk();
+        $this->assertNotNull($download->headers->get('content-disposition'));
+        $this->assertStringContainsString('.xlsx', $download->headers->get('content-disposition'));
     }
 
-    public function test_admin_export_mine_enrollees_route_returns_download_response(): void
+    public function test_admin_export_mine_enrollees_route_queues_an_export_and_downloads_it(): void
     {
-        $response = $this->actingAs($this->admin)
-            ->get(route('admin.enrollment.exportMine'));
+        $queued = $this->actingAs($this->admin)->post(
+            route('admin.enrollment.exportMine'),
+            [],
+            ['Accept' => 'application/json']
+        );
 
-        $response->assertStatus(200);
-        $this->assertNotNull($response->headers->get('content-disposition'));
-        $this->assertStringContainsString('.xlsx', $response->headers->get('content-disposition'));
+        $queued->assertStatus(202);
+        $export = $queued->json('export');
+        $this->assertSame('completed', $export['status'] ?? null, (string) ($export['error'] ?? ''));
+
+        $download = $this->actingAs($this->admin)->get($export['download_url']);
+        $download->assertOk();
+        $this->assertNotNull($download->headers->get('content-disposition'));
+        $this->assertStringContainsString('.xlsx', $download->headers->get('content-disposition'));
     }
 }

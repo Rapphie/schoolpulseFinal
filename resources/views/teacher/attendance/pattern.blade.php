@@ -57,7 +57,7 @@
                             <button type="submit" class="btn btn-primary w-100">Filter</button>
                         </div>
                         <div class="col-md-2">
-                            <a href="#" id="exportBtn" class="btn btn-success w-100" title="Export SF2">
+                            <a data-async-export href="#" id="exportBtn" class="btn btn-success w-100" title="Export SF2">
                                 <i data-feather="download" class="feather-sm"></i> SF2
                             </a>
                         </div>

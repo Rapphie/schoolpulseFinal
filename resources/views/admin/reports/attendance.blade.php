@@ -102,7 +102,7 @@
             </div>
             <div>
                 <label class="form-label small text-muted mb-1">&nbsp;</label>
-                <a class="btn btn-outline-primary d-block" id="attendanceExportLink"
+                <a class="btn btn-outline-primary d-block" id="attendanceExportLink" data-async-export
                     href="{{ route('admin.reports.export.attendance', ['school_year_id' => $currentSchoolYear?->id, 'grade_level_id' => $selectedGradeLevelId, 'class_id' => $selectedClassId]) }}">
                     <i data-feather="download"></i> Export
                 </a>

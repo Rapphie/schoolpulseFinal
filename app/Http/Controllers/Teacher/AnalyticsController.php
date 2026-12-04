@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Teacher;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Teacher\FlagStudentRequest;
 use App\Http\Requests\Teacher\MendInterventionRequest;
+use App\Jobs\WarmAbsenteeismAnalyticsJob;
 use App\Models\Classes;
 use App\Models\Grade;
 use App\Models\GradeLevel;
@@ -116,6 +117,7 @@ class AnalyticsController extends Controller
         }
 
         $cacheHit = false;
+        $analyticsPending = false;
         $analyticsServiceRunning = true;
         $analyticsServiceWarning = null;
         $analyticsPayload = $this->analytics->buildEmptyAbsenteeismPayload();
@@ -129,13 +131,25 @@ class AnalyticsController extends Controller
             );
 
             $cacheHit = Cache::has($cacheKey);
-            $analyticsPayload = Cache::remember(
-                $cacheKey,
-                now()->addSeconds(AbsenteeismAnalyticsService::ANALYTICS_CACHE_TTL_SECONDS),
-                function () use ($classIds, $syId) {
-                    return $this->analytics->buildAbsenteeismPayload($classIds, $syId);
-                }
-            );
+
+            if (! $cacheHit) {
+                // The payload calls the Python analytics service and expands it
+                // across every tracked student; build it on the queue instead of
+                // in the page request. With a sync queue (tests/CLI) the job
+                // completes inline and the cache is warm below.
+                WarmAbsenteeismAnalyticsJob::dispatch(
+                    $cacheKey,
+                    $classIds->values()->all(),
+                    (int) $syId
+                );
+            }
+
+            $cachedPayload = Cache::get($cacheKey);
+            if (is_array($cachedPayload)) {
+                $analyticsPayload = $cachedPayload;
+            } else {
+                $analyticsPending = true;
+            }
 
             $analyticsServiceRunning = (bool) ($analyticsPayload['analyticsServiceRunning'] ?? true);
             if ($cacheHit) {
@@ -262,6 +276,7 @@ class AnalyticsController extends Controller
             [
                 'analyticsServiceRunning' => $analyticsServiceRunning,
                 'analyticsServiceWarning' => $analyticsServiceWarning,
+                'analyticsPending' => $analyticsPending,
             ]
         ));
     }

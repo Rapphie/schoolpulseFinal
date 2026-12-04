@@ -9,9 +9,7 @@ use App\Http\Requests\Teacher\StoreTeacherScheduleRequest;
 use App\Models\Classes;
 use App\Models\Grade;
 use App\Models\GradeLevelSubject;
-use App\Models\Schedule;
 use App\Models\SchoolYear;
-use App\Models\Section;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
@@ -323,38 +321,6 @@ class TeacherClassController extends Controller
     }
 
     /**
-     * Get students for a section.
-     */
-    public function getStudentsForSection(Section $section)
-    {
-        abort_unless(request()->user()->can('access', $section), 403, 'You do not advise or teach a subject in this section.');
-
-        try {
-            $activeSchoolYear = SchoolYear::active()->first();
-
-            $class = $activeSchoolYear
-                ? Classes::where('section_id', $section->id)
-                    ->where('school_year_id', $activeSchoolYear->id)
-                    ->first()
-                : null;
-
-            if (! $class) {
-                return response()->json([]);
-            }
-
-            $students = Student::whereHas('enrollments', function ($query) use ($class) {
-                $query->where('class_id', $class->id);
-            })->orderBy('last_name')->orderBy('first_name')->get();
-
-            return response()->json($students);
-        } catch (Throwable $e) {
-            Log::error('TeacherClassController@getStudentsForSection error: '.$e->getMessage(), ['exception' => $e]);
-
-            return response()->json(['success' => false, 'message' => 'Unable to retrieve students: '.$e->getMessage()], 500);
-        }
-    }
-
-    /**
      * Get sections by grade level.
      */
     public function getSectionsByGradeLevel(GetSectionsByGradeLevelRequest $request)
@@ -391,71 +357,6 @@ class TeacherClassController extends Controller
             Log::error('TeacherClassController@getSectionsByGradeLevel error: '.$e->getMessage(), ['exception' => $e]);
 
             return response()->json(['success' => false, 'message' => 'Unable to retrieve sections: '.$e->getMessage()], 500);
-        }
-    }
-
-    /**
-     * Get grades for a section.
-     */
-    public function getGradesForSection(Section $section)
-    {
-        abort_unless(request()->user()->can('access', $section), 403, 'You do not advise or teach a subject in this section.');
-
-        try {
-            // Students belong to a section only through their enrollment in
-            // one of the section's classes — the students table has no
-            // section column.
-            $grades = Grade::whereHas('student.enrollments', function ($enrollmentQuery) use ($section) {
-                $enrollmentQuery->whereHas('class', function ($classQuery) use ($section) {
-                    $classQuery->where('section_id', $section->id);
-                });
-            })
-                ->with(['student'])
-                ->get();
-
-            return response()->json($grades);
-        } catch (Throwable $e) {
-            Log::error('TeacherClassController@getGradesForSection error: '.$e->getMessage(), ['exception' => $e]);
-
-            return response()->json(['success' => false, 'message' => 'Unable to retrieve grades: '.$e->getMessage()], 500);
-        }
-    }
-
-    /**
-     * Get students by section.
-     */
-    public function getStudentsBySection(Section $section)
-    {
-        abort_unless(request()->user()->can('access', $section), 403, 'You do not advise or teach a subject in this section.');
-
-        try {
-            $activeSchoolYear = SchoolYear::where('is_active', true)->firstOrFail();
-
-            $class = Classes::where('section_id', $section->id)
-                ->where('school_year_id', $activeSchoolYear->id)
-                ->first();
-
-            if (! $class) {
-                return response()->json([]);
-            }
-
-            $students = Student::whereHas('enrollments', function ($query) use ($class) {
-                $query->where('class_id', $class->id);
-            })->orderBy('last_name', 'asc')->get();
-
-            $studentData = $students->map(function ($student) {
-                return [
-                    'student_id' => $student->student_id,
-                    'student_name' => $student->last_name.', '.$student->first_name,
-                    'gender' => ucfirst($student->gender),
-                ];
-            });
-
-            return response()->json($studentData);
-        } catch (Throwable $e) {
-            Log::error('TeacherClassController@getStudentsBySection error: '.$e->getMessage(), ['exception' => $e]);
-
-            return response()->json(['success' => false, 'message' => 'Unable to retrieve students: '.$e->getMessage()], 500);
         }
     }
 

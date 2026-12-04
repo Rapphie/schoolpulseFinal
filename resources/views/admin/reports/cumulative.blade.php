@@ -167,7 +167,7 @@
                 Updating...
             </div>
             <div>
-                <a href="{{ route('admin.reports.export.cumulative', ['school_year_id' => $currentSchoolYear?->id, 'grade_level_id' => $selectedGradeLevelId, 'class_id' => $selectedClassId]) }}"
+                <a data-async-export href="{{ route('admin.reports.export.cumulative', ['school_year_id' => $currentSchoolYear?->id, 'grade_level_id' => $selectedGradeLevelId, 'class_id' => $selectedClassId]) }}"
                     class="btn btn-outline-primary" id="cumulativeExportBtn">
                     <i data-feather="download" class="me-1"></i> Export
                 </a>

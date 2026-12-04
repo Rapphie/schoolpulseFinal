@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportExportController;
 use App\Http\Controllers\Teacher\AnalyticsController;
 use Illuminate\Support\Facades\Route;
 
@@ -29,4 +30,10 @@ Route::middleware(['auth', 'password.force-change'])->group(function () {
     Route::get('/analytics/classes-by-grade', [AnalyticsController::class, 'classesByGrade'])
         ->middleware('role:teacher|admin')
         ->name('analytics.classes-by-grade');
+
+    // Queued report exports: poll for completion, then download the artifact.
+    Route::get('/exports/{reportExport}/status', [ReportExportController::class, 'status'])
+        ->name('exports.status');
+    Route::get('/exports/{reportExport}/download', [ReportExportController::class, 'download'])
+        ->name('exports.download');
 });

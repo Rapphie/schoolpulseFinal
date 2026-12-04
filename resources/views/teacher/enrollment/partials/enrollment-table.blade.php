@@ -3,7 +3,7 @@
         <h6 class="m-0 font-weight-bold text-primary">
             {{ $class->section->gradeLevel->name }} - {{ $class->section->name }}
         </h6>
-        <a href="{{ route('teacher.enrollment.export', ['class' => $class->id]) }}" class="btn btn-sm btn-primary">
+        <a data-async-export href="{{ route('teacher.enrollment.export', ['class' => $class->id]) }}" class="btn btn-sm btn-primary">
             Export
         </a>
     </div>

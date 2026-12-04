@@ -7,6 +7,23 @@
 const pageData = JSON.parse(document.getElementById('absenteeism-page-data')?.textContent || '{}');
 
 document.addEventListener("DOMContentLoaded", function() {
+    // A cache-miss request queues the analytics payload and renders a
+    // "preparing" state; refresh until the background job has produced it
+    // (bounded so a failed job cannot reload forever).
+    if (pageData.analyticsPending) {
+        const refreshKey = 'absenteeism-analytics-refresh';
+        const attempts = parseInt(window.sessionStorage.getItem(refreshKey) || '0', 10);
+
+        if (attempts < 30) {
+            window.sessionStorage.setItem(refreshKey, String(attempts + 1));
+            window.setTimeout(function() {
+                window.location.reload();
+            }, 5000);
+        }
+    } else {
+        window.sessionStorage.removeItem('absenteeism-analytics-refresh');
+    }
+
     // DataTables configuration
     const dataTableOptions = {
         paging: true,

@@ -226,7 +226,36 @@ class GuardianService
         return $this->attendanceQuery($student, $activeSchoolYear)
             ->orderByDesc('date')
             ->orderByDesc('time_in')
+            ->take(10)
             ->get();
+    }
+
+    /**
+     * Count attendance statuses on the database instead of hydrating every
+     * row for a student-year and counting the models in PHP.
+     *
+     * @return array{present: int, absent: int, late: int, excused: int}
+     */
+    public function attendanceStatusCounts(Builder $query): array
+    {
+        $counts = $query->clone()
+            ->reorder()
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $summary = [
+            'present' => 0,
+            'absent' => 0,
+            'late' => 0,
+            'excused' => 0,
+        ];
+
+        foreach ($summary as $status => $_) {
+            $summary[$status] = (int) ($counts[$status] ?? 0);
+        }
+
+        return $summary;
     }
 
     /**
@@ -266,7 +295,15 @@ class GuardianService
      */
     public function attendanceSummaryWithPercentages(Collection $attendanceRecords): array
     {
-        $summary = $this->attendanceSummary($attendanceRecords);
+        return $this->attendanceSummaryCards($this->attendanceSummary($attendanceRecords));
+    }
+
+    /**
+     * @param  array{present: int, absent: int, late: int, excused: int}  $summary
+     * @return array<int, array{status: string, count: int, percentage: float}>
+     */
+    public function attendanceSummaryCards(array $summary): array
+    {
         $total = array_sum($summary);
 
         return collect($summary)

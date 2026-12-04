@@ -636,6 +636,32 @@ class AbsenteeismAnalyticsScopeTest extends TestCase
         $this->assertSame([], $response->viewData('decliningTrendRows'));
     }
 
+    public function test_cache_miss_page_queues_analytics_warming_instead_of_calling_python_inline(): void
+    {
+        [$teacherUser, $schoolYear, $class] = $this->createScopedClassContext('queue', 6);
+        $student = $this->createStudent('Queue', 'Student', 'qu1');
+        $this->enrollStudent($student, $class, $schoolYear);
+
+        \Illuminate\Support\Facades\Queue::fake();
+
+        $pythonCalls = 0;
+        Http::fake([
+            '*' => function () use (&$pythonCalls) {
+                $pythonCalls++;
+
+                return Http::response(['success' => true], 200);
+            },
+        ]);
+
+        $response = $this->actingAs($teacherUser)->get(route('teacher.analytics.absenteeism'));
+
+        $response->assertOk();
+        $this->assertTrue((bool) $response->viewData('analyticsPending'));
+
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\WarmAbsenteeismAnalyticsJob::class);
+        $this->assertSame(0, $pythonCalls, 'The page request must not call the analytics service inline.');
+    }
+
     private function createScopedClassContext(string $suffix, int $gradeLevel): array
     {
         $schoolYear = $this->createActiveSchoolYear($suffix);
