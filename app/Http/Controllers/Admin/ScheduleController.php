@@ -185,12 +185,22 @@ class ScheduleController extends Controller
             $activeSchoolYear = SchoolYear::active()->first();
             $classes = collect();
             if ($activeSchoolYear) {
-                $classes = Classes::where('school_year_id', $activeSchoolYear->id)->with('section.gradeLevel')->get();
+                $classes = Classes::query()
+                    ->select(['id', 'section_id'])
+                    ->where('school_year_id', $activeSchoolYear->id)
+                    ->with(['section:id,name,grade_level_id', 'section.gradeLevel:id,name,level'])
+                    ->get();
             }
 
-            $teachers = Teacher::with('user')->get();
-            $subjects = Subject::with('gradeLevel')->get();
-            $gradeLevels = GradeLevel::all();
+            $teachers = Teacher::query()
+                ->select(['id', 'user_id'])
+                ->with('user:id,first_name,last_name')
+                ->get();
+            $subjects = Subject::query()
+                ->select(['id', 'name', 'code', 'grade_level_id'])
+                ->with('gradeLevel:id,name,level')
+                ->get();
+            $gradeLevels = GradeLevel::query()->select(['id', 'name', 'level'])->orderBy('level')->get();
 
             return view('admin.schedules.create', compact('classes', 'teachers', 'subjects', 'gradeLevels'));
         } catch (Throwable $e) {
@@ -296,13 +306,20 @@ class ScheduleController extends Controller
             $schoolYearId = $schedule->class?->school_year_id ?? SchoolYear::active()->first()?->id;
 
             $classes = Classes::query()
+                ->select(['id', 'section_id'])
                 ->when($schoolYearId, fn ($query) => $query->where('school_year_id', $schoolYearId))
-                ->with('section.gradeLevel')
+                ->with(['section:id,name,grade_level_id', 'section.gradeLevel:id,name,level'])
                 ->get();
 
-            $subjects = Subject::with('gradeLevel')->get();
-            $teachers = Teacher::with('user')->get();
-            $gradeLevels = GradeLevel::orderBy('level')->get();
+            $subjects = Subject::query()
+                ->select(['id', 'name', 'code', 'grade_level_id'])
+                ->with('gradeLevel:id,name,level')
+                ->get();
+            $teachers = Teacher::query()
+                ->select(['id', 'user_id'])
+                ->with('user:id,first_name,last_name')
+                ->get();
+            $gradeLevels = GradeLevel::query()->select(['id', 'name', 'level'])->orderBy('level')->get();
 
             return view('admin.schedules.edit', compact('schedule', 'classes', 'subjects', 'teachers', 'gradeLevels'));
         } catch (Throwable $e) {

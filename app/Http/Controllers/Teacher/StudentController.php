@@ -263,7 +263,6 @@ class StudentController extends Controller
                 $q->with(['class.section.gradeLevel', 'schoolYear'])->orderBy('school_year_id', 'desc');
             },
             'grades.subject',
-            'attendances',
         ]);
 
         $currentSchoolYear = SchoolYear::where('is_active', true)->first();
@@ -280,7 +279,8 @@ class StudentController extends Controller
 
                 // Section History for advisers
                 $allClasses = Classes::where('section_id', $studentClass->section_id)
-                    ->with(['schoolYear', 'teacher.user', 'enrollments'])
+                    ->with(['schoolYear', 'teacher.user'])
+                    ->withCount('enrollments')
                     ->orderByDesc('school_year_id')
                     ->get();
 
@@ -290,7 +290,7 @@ class StudentController extends Controller
                         'school_year' => $c->schoolYear ? $c->schoolYear->name : 'N/A',
                         'adviser' => $c->teacher && $c->teacher->user ? ($c->teacher->user->first_name.' '.$c->teacher->user->last_name) : 'N/A',
                         'capacity' => $c->capacity,
-                        'enrolled' => $c->enrollments->count(),
+                        'enrolled' => (int) $c->enrollments_count,
                     ];
                 });
             }
@@ -305,37 +305,50 @@ class StudentController extends Controller
                 return $grades->groupBy('subject_id');
             });
 
-        // Get attendance summary by school year
-        $attendanceByYear = $student->attendances
+        // Attendance is aggregated on the database instead of hydrating every
+        // attendance row for every school year just to count statuses.
+        $attendanceByYear = DB::table('attendances')
+            ->selectRaw('school_year_id, status, COUNT(*) as total')
+            ->where('student_id', $student->id)
+            ->groupBy('school_year_id', 'status')
+            ->get()
             ->groupBy('school_year_id')
-            ->map(function ($attendances) {
-                return [
-                    'present' => $attendances->where('status', 'present')->count(),
-                    'absent' => $attendances->where('status', 'absent')->count(),
-                    'late' => $attendances->where('status', 'late')->count(),
-                    'total' => $attendances->count(),
-                ];
-            });
+            ->map(function ($rows) {
+                $byStatus = $rows->pluck('total', 'status');
 
-        // Build daily attendance trend for the current school year (last 30 days max)
+                return [
+                    'present' => (int) ($byStatus['present'] ?? 0),
+                    'absent' => (int) ($byStatus['absent'] ?? 0),
+                    'late' => (int) ($byStatus['late'] ?? 0),
+                    'total' => (int) $rows->sum('total'),
+                ];
+            })
+            ->toArray();
+
+        // Daily attendance trend for the current school year.
         $attendanceTrend = [];
         if ($currentSchoolYear) {
-            $attendanceTrend = $student->attendances
+            $attendanceTrend = DB::table('attendances')
+                ->selectRaw('date')
+                ->selectRaw("SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present_count")
+                ->selectRaw("SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent_count")
+                ->selectRaw("SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late_count")
+                ->selectRaw('COUNT(*) as total_count')
+                ->where('student_id', $student->id)
                 ->where('school_year_id', $currentSchoolYear->id)
                 ->whereNotNull('date')
-                ->groupBy(fn ($a) => $a->date->format('Y-m-d'))
-                ->sortKeys()
-                ->map(function ($dayRecords, $date) {
-                    return [
-                        'date' => $date,
-                        'present' => $dayRecords->where('status', 'present')->count(),
-                        'absent' => $dayRecords->where('status', 'absent')->count(),
-                        'late' => $dayRecords->where('status', 'late')->count(),
-                        'total' => $dayRecords->count(),
-                    ];
-                })
+                ->groupBy('date')
+                ->orderBy('date')
+                ->get()
+                ->map(fn ($row): array => [
+                    'date' => (string) $row->date,
+                    'present' => (int) $row->present_count,
+                    'absent' => (int) $row->absent_count,
+                    'late' => (int) $row->late_count,
+                    'total' => (int) $row->total_count,
+                ])
                 ->values()
-                ->toArray();
+                ->all();
         }
 
         return view('teacher.students.show', [

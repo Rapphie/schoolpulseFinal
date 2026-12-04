@@ -169,7 +169,8 @@ class EnrollmentController extends Controller
             }
 
             $classes = Classes::where('school_year_id', $currentSchoolYear->id)
-                ->with('section.gradeLevel', 'enrollments')
+                ->with('section.gradeLevel')
+                ->withCount('enrollments')
                 ->get()
                 ->sortBy('section.gradeLevel.level');
 

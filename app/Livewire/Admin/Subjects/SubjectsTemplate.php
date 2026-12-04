@@ -18,7 +18,7 @@ class SubjectsTemplate extends Component
 
     public function mount()
     {
-        $this->gradeLevels = GradeLevel::all();
+        $this->gradeLevels = GradeLevel::query()->select(['id', 'name', 'level'])->orderBy('level')->get();
         $this->subjects = [
             ['level' => '1', 'name' => 'Mother Tongue 1', 'code' => 'MT1', 'is_active' => true],
             ['level' => '2', 'name' => 'Mother Tongue 2', 'code' => 'MT2', 'is_active' => true],

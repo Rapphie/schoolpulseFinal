@@ -33,7 +33,7 @@
                             <div id="classesContainer" style="max-height: 400px; overflow-y: auto;">
                                 @foreach ($classes->sortBy(fn($c) => [$c->section->gradeLevel->id, $c->section->name]) as $class)
                                     @php
-                                        $enrolled = $class->enrollments->count();
+                                        $enrolled = $class->enrollments_count;
                                         $capacity = $class->capacity;
                                         $percentage = $capacity > 0 ? ($enrolled / $capacity) * 100 : 100;
                                         $isFull = $enrolled >= $capacity;

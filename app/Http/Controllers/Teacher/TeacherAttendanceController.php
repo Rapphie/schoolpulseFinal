@@ -375,7 +375,6 @@ class TeacherAttendanceController extends Controller
             }
 
             $statusArray = $request->input('status', []);
-            $remarksArray = $request->input('remarks', []);
             $enrolledStudentIds = Enrollment::query()
                 ->where('class_id', $class->id)
                 ->where('school_year_id', $activeSchoolYear->id)
@@ -391,6 +390,10 @@ class TeacherAttendanceController extends Controller
                 ->map(fn ($profileId) => (int) $profileId)
                 ->all();
 
+            $now = now();
+            $attendanceRows = [];
+            $absentStudentIds = [];
+
             foreach ($statusArray as $studentId => $status) {
                 if (! is_numeric($studentId)) {
                     continue;
@@ -401,33 +404,43 @@ class TeacherAttendanceController extends Controller
                     continue;
                 }
 
-                $remarks = $remarksArray[$studentId] ?? null;
                 $studentProfileId = $studentProfileIdByStudentId[$studentId] ?? null;
 
                 foreach ($subjectIds as $subjectId) {
-                    Attendance::updateOrCreate(
-                        [
-                            'student_id' => $studentId,
-                            'subject_id' => $subjectId,
-                            'class_id' => $class->id,
-                            'date' => $validated['date'],
-                            'quarter' => $validated['quarter'],
-                            'school_year_id' => $activeSchoolYear->id,
-                        ],
-                        [
-                            'status' => $status,
-                            'remarks' => $remarks,
-                            'teacher_id' => $teacherId,
-                            'student_profile_id' => $studentProfileId,
-                        ]
-                    );
+                    $attendanceRows[] = [
+                        'student_id' => $studentId,
+                        'subject_id' => $subjectId,
+                        'class_id' => $class->id,
+                        'date' => $validated['date'],
+                        'quarter' => $validated['quarter'],
+                        'school_year_id' => $activeSchoolYear->id,
+                        'status' => $status,
+                        'teacher_id' => $teacherId,
+                        'student_profile_id' => $studentProfileId,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
                 }
 
-                // Only an "absent" mark can create a new consecutive-absence
-                // alert, so skip the two per-student queries otherwise.
                 if ($status === Attendance::STATUS_ABSENT) {
-                    $this->checkAbsences($studentId, $teacherId);
+                    $absentStudentIds[] = $studentId;
                 }
+            }
+
+            // One upsert for the whole roster/subject matrix instead of an
+            // updateOrCreate round-trip per student per subject.
+            if ($attendanceRows !== []) {
+                Attendance::upsert(
+                    $attendanceRows,
+                    ['student_id', 'subject_id', 'date', 'school_year_id'],
+                    ['class_id', 'quarter', 'status', 'teacher_id', 'student_profile_id', 'updated_at']
+                );
+            }
+
+            // Only an "absent" mark can create a new consecutive-absence
+            // alert, so the two-per-student checks are skipped otherwise.
+            foreach ($absentStudentIds as $absentStudentId) {
+                $this->checkAbsences($absentStudentId, $teacherId);
             }
 
             $responsePayload = [

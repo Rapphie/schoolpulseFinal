@@ -86,23 +86,29 @@ class ClassRecordController extends Controller
             }
 
             DB::transaction(function () use ($allStudents, $sectionId): void {
+                $now = now();
+                $rows = [];
+
                 foreach ($allStudents as $studentData) {
-                    $student = Student::create([
+                    $rows[] = [
                         'student_id' => Student::generateStudentId(),
                         'lrn' => $studentData['lrn'] ?? null,
                         'first_name' => $studentData['first_name'],
                         'last_name' => $studentData['last_name'],
                         'gender' => $studentData['gender'],
-                    ]);
-
-                    Log::info('ClassRecord import created new student', [
-                        'student_id' => $student->id,
-                        'first_name' => $student->first_name,
-                        'last_name' => $student->last_name,
-                        'lrn' => $student->lrn,
-                        'section_id' => $sectionId,
-                    ]);
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
                 }
+
+                if ($rows !== []) {
+                    Student::insert($rows);
+                }
+
+                Log::info('ClassRecord import created students', [
+                    'count' => count($rows),
+                    'section_id' => $sectionId,
+                ]);
             });
 
             return response()->json(['success' => true, 'message' => 'Class record saved successfully!']);
@@ -150,24 +156,28 @@ class ClassRecordController extends Controller
             return [];
         }
 
+        // Match candidates by last name in one query, then compare full names
+        // in PHP; the previous OR chain grew one predicate per student.
+        $lastNames = array_values(array_unique(array_map(
+            fn (array $student): string => mb_strtolower(trim((string) $student['last_name'])),
+            $students
+        )));
+
         $existing = Student::query()
-            ->where(function ($query) use ($students): void {
-                foreach ($students as $student) {
-                    $query->orWhere(function ($nameQuery) use ($student): void {
-                        $nameQuery->where('first_name', $student['first_name'])
-                            ->where('last_name', $student['last_name']);
-                    });
-                }
-            })
+            ->whereIn(DB::raw('LOWER(last_name)'), $lastNames)
             ->get(['first_name', 'last_name'])
-            ->map(fn (Student $student): string => $student->last_name.', '.$student->first_name)
+            ->map(fn (Student $student): string => mb_strtolower($student->last_name.'|'.$student->first_name))
             ->all();
 
-        // Preserve the input order in the message.
+        $existingLookup = array_fill_keys($existing, true);
         $names = [];
+
+        // Preserve the input order in the message.
         foreach ($students as $student) {
             $fullName = $student['last_name'].', '.$student['first_name'];
-            if (in_array($fullName, $existing, true) && ! in_array($fullName, $names, true)) {
+            $key = mb_strtolower($student['last_name'].'|'.$student['first_name']);
+
+            if (isset($existingLookup[$key]) && ! in_array($fullName, $names, true)) {
                 $names[] = $fullName;
             }
         }

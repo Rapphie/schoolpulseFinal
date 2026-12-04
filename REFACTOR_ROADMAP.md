@@ -379,6 +379,43 @@ New guards: `ReportExportTest` (queue -> artifact -> download, owner-only
 access, recorded failures, pruning, POST-only export routes) and a
 `ViewAssetsTest` check that every export link is wired to the async handler.
 
+### Write-path batching and remaining hydrations (round 49)
+
+- **Student profile page** (`teacher.students.show`) hydrated every attendance
+  row the student had in any school year, then counted statuses and built a
+  daily trend in PHP. It now uses two grouped aggregates (per-year status
+  counts, per-day counts), so the page query count is independent of the
+  number of attendance rows; a regression test asserts that invariance.
+- **Attendance save** issued `updateOrCreate` per student per subject (up to
+  ~150 write statements per save). It now builds the roster/subject matrix and
+  performs a single upsert against the `(student_id, subject_id, date,
+  school_year_id)` unique key; consecutive-absence alerts still run only for
+  absent students. A regression test asserts <= 2 attendance write statements
+  for a 10-student save and correct row counts.
+- **Class-record save** created one student per `INSERT` and built a growing
+  OR-chain for duplicate detection. It now inserts the batch in one statement
+  and matches duplicate candidates by last name in one query.
+- **Report-card import** had a real bug: it wrote to a non-existent
+  `grades.school_year` column (caught and surfaced as "Error saving data") and
+  looked up one student per row, then wrote one grade row at a time. It now
+  resolves the school year, parses all names first, resolves candidates in one
+  query, matches names in PHP, and bulk-upserts grade rows. New
+  `ReportCardImportTest` builds a workbook and pins both the written values
+  and idempotent re-import.
+- **Reference-table reads** narrowed: unused `Section::all()`/`Subject::all()`
+  removed from the teachers index, and the dashboard/schedule/subjects pages
+  select only the grade-level, school-year, teacher, class and subject columns
+  they render.
+- **`enrollments` counts** on class lists (admin sections index, teacher
+  classes, assessment list, enrollment wizard/quick stats) now use
+  `withCount('enrollments')` instead of loading every enrollment row and
+  calling `count()` in Blade/PHP.
+
+Known gap found while auditing (not fixed, product decision): the attendance
+save endpoint validates and receives `remarks`, but `attendances` has no
+`remarks` column, so the value was always silently discarded. Either add the
+column + migration or remove the input; it is recorded here so it is not lost.
+
 ### Still to do (performance programme)
 
 - [ ] **Report-card .docx generation** still runs in the download request.

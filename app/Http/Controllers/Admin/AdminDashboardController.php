@@ -24,7 +24,9 @@ class AdminDashboardController extends Controller
 {
     public function dashboard()
     {
-        $schoolYears = SchoolYear::all();
+        $schoolYears = SchoolYear::query()
+            ->select(['id', 'name', 'start_date', 'end_date', 'is_active', 'is_promotion_open'])
+            ->get();
 
         $quarterLockService = new QuarterLockService;
         $quarterLockContexts = [];

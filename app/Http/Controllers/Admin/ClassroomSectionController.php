@@ -60,7 +60,8 @@ class ClassroomSectionController extends Controller
         $activeSchoolYear = $this->getActiveSchoolYear();
 
         $classes = Classes::where('school_year_id', $activeSchoolYear->id)
-            ->with(['section.gradeLevel', 'teacher.user', 'enrollments'])
+            ->with(['section.gradeLevel', 'teacher.user'])
+            ->withCount('enrollments')
             ->get()
             ->sortBy(fn ($class) => optional($class->section->gradeLevel)->level);
 

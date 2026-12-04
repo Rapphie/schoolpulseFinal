@@ -67,7 +67,7 @@
                                                     <td>{{ $class->section->name }}</td>
                                                     <td>{{ $class->teacher->user->first_name ?? 'N/A' }}
                                                         {{ $class->teacher->user->last_name ?? '' }}</td>
-                                                    <td class="text-center">{{ $class->enrollments->count() }} /
+                                                    <td class="text-center">{{ $class->enrollments_count }} /
                                                         {{ $class->capacity ?? 'N/A' }}</td>
                                                     <td class="text-center">
                                                         <a href="{{ route('admin.sections.manage', $class->section->id) }}"

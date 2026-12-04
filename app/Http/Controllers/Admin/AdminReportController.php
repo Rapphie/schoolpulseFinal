@@ -632,7 +632,7 @@ class AdminReportController extends Controller
     {
         // For admin, we'll show all LLC data across all teachers
         $sections = Section::with('gradeLevel')->get();
-        $subjects = Subject::all();
+        $subjects = Subject::query()->select(['id', 'name'])->orderBy('name')->get();
         $quarters = Quarters::labels();
 
         $selectedSection = $request->input('section');

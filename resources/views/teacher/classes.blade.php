@@ -63,7 +63,7 @@
                                                 <span class="badge bg-secondary">None</span>
                                             @endforelse
                                         </td>
-                                        <td class="text-center">{{ $class->enrollments->count() }} / {{ $class->capacity }}
+                                        <td class="text-center">{{ $class->enrollments_count }} / {{ $class->capacity }}
                                         </td>
                                         <td>
                                             <a href="{{ route('teacher.classes.view', $class) }}"

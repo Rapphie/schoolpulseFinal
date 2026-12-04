@@ -33,7 +33,7 @@
             <div class="col-md-3 col-6">
                 <div class="quick-stat classes h-100">
                     <div class="stat-value">
-                        {{ $classes->filter(fn($c) => $c->enrollments->count() < $c->capacity)->count() }}</div>
+                        {{ $classes->filter(fn($c) => $c->enrollments_count < $c->capacity)->count() }}</div>
                     <div class="stat-label">Classes w/ Slots</div>
                     <div class="mt-2 border-top pt-2" style="max-height: 100px; overflow-y: auto;">
                         @php
@@ -43,7 +43,7 @@
                                     fn($gc) => [
                                         'name' => $gc->first()->section->gradeLevel->name,
                                         'count' => $gc
-                                            ->filter(fn($c) => $c->enrollments->count() < $c->capacity)
+                                            ->filter(fn($c) => $c->enrollments_count < $c->capacity)
                                             ->count(),
                                         'level' => $gc->first()->section->gradeLevel->level,
                                     ],
@@ -90,7 +90,7 @@
             </div>
             <div class="col-md-3 col-6">
                 <div class="quick-stat slots h-100">
-                    <div class="stat-value">{{ $classes->sum(fn($c) => max(0, $c->capacity - $c->enrollments->count())) }}
+                    <div class="stat-value">{{ $classes->sum(fn($c) => max(0, $c->capacity - $c->enrollments_count)) }}
                     </div>
                     <div class="stat-label">Available Slots</div>
                     <div class="mt-2 border-top pt-2" style="max-height: 100px; overflow-y: auto;">
@@ -100,7 +100,7 @@
                                 ->map(
                                     fn($gc) => [
                                         'name' => $gc->first()->section->gradeLevel->name,
-                                        'slots' => $gc->sum(fn($c) => max(0, $c->capacity - $c->enrollments->count())),
+                                        'slots' => $gc->sum(fn($c) => max(0, $c->capacity - $c->enrollments_count)),
                                         'level' => $gc->first()->section->gradeLevel->level,
                                     ],
                                 )

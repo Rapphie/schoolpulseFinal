@@ -6,8 +6,10 @@ use App\Http\Requests\UploadReportCardRequest;
 use App\Imports\ReportCardImport;
 use App\Models\Grade;
 use App\Models\GradeLevel;
+use App\Models\SchoolYear;
 use App\Models\Section;
 use App\Models\Student;
+use App\Models\StudentProfile;
 use App\Models\Subject;
 use App\Models\Teacher;
 use Illuminate\Support\Facades\Auth;
@@ -23,21 +25,31 @@ class ReportCardController extends Controller
 
     public function upload(UploadReportCardRequest $request)
     {
-        $validated = $request->validated();
-
         $import = new ReportCardImport;
         Excel::import($import, $request->file('report_card_file'));
         $extractedData = $import->getExtractedData();
+
         DB::beginTransaction();
+
         try {
             $headers = $extractedData['headers'];
 
-            // --- HEADER & RELATIONSHIP EXTRACTION ---
-            $schoolYear = $headers['school_year'] ?? null;
-            if (! $schoolYear) {
+            // --- SCHOOL YEAR ---
+            $schoolYearName = $headers['school_year'] ?? null;
+            if (! $schoolYearName) {
                 throw new \Exception('School Year not found.');
             }
 
+            $schoolYear = SchoolYear::query()
+                ->where('name', $schoolYearName)
+                ->orWhere('name', 'like', '%'.$schoolYearName.'%')
+                ->first();
+
+            if (! $schoolYear) {
+                throw new \Exception('School Year "'.$schoolYearName.'" does not exist.');
+            }
+
+            // --- GRADE & SECTION ---
             $gradeSection = $headers['grade_section'] ?? null;
             if (! $gradeSection) {
                 throw new \Exception('Grade & Section not found.');
@@ -54,11 +66,12 @@ class ReportCardController extends Controller
             $gradeLevel = GradeLevel::where('level', $gradeLevelNumber)->firstOrFail();
             $section = Section::where('name', $sectionName)->where('grade_level_id', $gradeLevel->id)->firstOrFail();
 
+            // --- SUBJECT ---
             $subjectName = $headers['subject'] ?? null;
-
             if (! $subjectName) {
                 throw new \Exception('Subject not found.');
             }
+
             $subject = Subject::query()
                 ->where('name', $subjectName)
                 ->where(function ($query) use ($gradeLevel) {
@@ -70,19 +83,16 @@ class ReportCardController extends Controller
                 })
                 ->firstOrFail();
 
+            // --- TEACHER ---
             $teacherName = $headers['teacher'] ?? null;
             if (! $teacherName) {
                 throw new \Exception('Teacher not found.');
             }
 
-            // --- Robust Teacher Name Parsing ---
-
             $nameParts = explode(' ', trim($teacherName));
-
-            // The first name is the first element of the array
             $firstName = $nameParts[0];
-
             $lastName = count($nameParts) > 1 ? array_pop($nameParts) : '';
+
             $teacherQuery = Teacher::query();
             if ($firstName) {
                 $teacherQuery->whereHas('user', function ($query) use ($firstName, $lastName) {
@@ -105,57 +115,108 @@ class ReportCardController extends Controller
                 }
             }
 
-            // --- HELPER FUNCTION TO SAVE GRADES ---
-            $saveStudentGrades = function (string $studentName, array $gradesData) use ($subject, $teacher, $schoolYear) {
-                // --- Robust Student Name Parsing ---
-                $studentNameParts = explode(',', $studentName, 2);
-                if (count($studentNameParts) < 2) {
-                    return;
-                } // Skip if name format is invalid
+            // --- STUDENTS ---
+            // Parse every name first, then resolve the candidates in one query
+            // instead of a lookup per row.
+            $parsedStudents = [];
+            foreach ([
+                ['names' => $extractedData['male_students'], 'grades' => $extractedData['male_grades']],
+                ['names' => $extractedData['female_students'], 'grades' => $extractedData['female_grades']],
+            ] as $group) {
+                foreach ($group['names'] as $index => $studentName) {
+                    $parsed = $this->parseStudentName((string) $studentName);
 
-                [$lastName, $firstNameRaw] = array_map('trim', $studentNameParts);
-
-                // Remove any middle initials (single capital letter with optional period)
-                $firstNameParts = explode(' ', $firstNameRaw);
-                $filteredParts = array_filter($firstNameParts, function ($part) {
-                    return ! preg_match('/^[A-Z]\.?$/', $part);
-                });
-
-                $firstName = implode(' ', $filteredParts);
-                // Find student, but continue if not found
-                $student = Student::where('last_name', $lastName)
-                    ->where('first_name', 'LIKE', $firstName.'%')
-                    ->first();
-
-                if (! $student) {
-                    return;
-                } // Skip this student if not found in DB
-
-                foreach ($gradesData as $quarter => $gradeValue) {
-                    if (is_numeric($gradeValue)) {
-                        Grade::updateOrCreate(
-                            [
-                                'student_id' => $student->id,
-                                'subject_id' => $subject->id,
-                                'teacher_id' => $teacher->id,
-                                'quarter' => $quarter,
-                                'school_year' => $schoolYear,
-                            ],
-                            [
-                                'grade' => (float) $gradeValue,
-                            ]
-                        );
+                    if ($parsed === null) {
+                        continue;
                     }
-                }
-            };
 
-            // --- PROCESS STUDENTS ---
-            foreach ($extractedData['male_students'] as $index => $studentName) {
-                $saveStudentGrades($studentName, $extractedData['male_grades'][$index]);
+                    $parsedStudents[] = [
+                        'last_name' => $parsed['last_name'],
+                        'first_name' => $parsed['first_name'],
+                        'grades' => $group['grades'][$index] ?? [],
+                    ];
+                }
             }
 
-            foreach ($extractedData['female_students'] as $index => $studentName) {
-                $saveStudentGrades($studentName, $extractedData['female_grades'][$index]);
+            if ($parsedStudents === []) {
+                throw new \Exception('No student rows could be read from the report card.');
+            }
+
+            $lastNames = array_values(array_unique(array_map(
+                fn (array $student): string => mb_strtolower($student['last_name']),
+                $parsedStudents
+            )));
+
+            $studentCandidates = Student::query()
+                ->select(['id', 'first_name', 'last_name'])
+                ->whereIn(DB::raw('LOWER(last_name)'), $lastNames)
+                ->get();
+
+            $studentByKey = [];
+            foreach ($studentCandidates as $candidate) {
+                $studentByKey[mb_strtolower($candidate->last_name).'|'.mb_strtolower((string) $candidate->first_name)] = $candidate;
+            }
+
+            $matchedStudents = [];
+            foreach ($parsedStudents as $parsedStudent) {
+                $lastNameKey = mb_strtolower($parsedStudent['last_name']);
+                $firstNameKey = mb_strtolower($parsedStudent['first_name']);
+
+                foreach ($studentByKey as $key => $candidate) {
+                    [$candidateLastName, $candidateFirstName] = explode('|', $key, 2);
+
+                    if ($candidateLastName === $lastNameKey && str_starts_with($candidateFirstName, $firstNameKey)) {
+                        $matchedStudents[] = [
+                            'student' => $candidate,
+                            'grades' => $parsedStudent['grades'],
+                        ];
+
+                        break;
+                    }
+                }
+            }
+
+            if ($matchedStudents === []) {
+                throw new \Exception('None of the students on the report card were found in the system.');
+            }
+
+            $profileIdByStudentId = StudentProfile::query()
+                ->whereIn('student_id', array_map(fn (array $matched): int => (int) $matched['student']->id, $matchedStudents))
+                ->where('school_year_id', $schoolYear->id)
+                ->pluck('id', 'student_id')
+                ->all();
+
+            $now = now();
+            $gradeRows = [];
+
+            foreach ($matchedStudents as $matched) {
+                $studentId = (int) $matched['student']->id;
+
+                foreach ($matched['grades'] as $quarter => $gradeValue) {
+                    if (! is_numeric($gradeValue)) {
+                        continue;
+                    }
+
+                    $gradeRows[] = [
+                        'student_id' => $studentId,
+                        'student_profile_id' => $profileIdByStudentId[$studentId] ?? null,
+                        'subject_id' => $subject->id,
+                        'teacher_id' => $teacher->id,
+                        'school_year_id' => $schoolYear->id,
+                        'quarter' => (string) $quarter,
+                        'grade' => (float) $gradeValue,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+            }
+
+            if ($gradeRows !== []) {
+                DB::table('grades')->upsert(
+                    $gradeRows,
+                    ['student_id', 'subject_id', 'quarter', 'teacher_id', 'school_year_id'],
+                    ['student_profile_id', 'grade', 'updated_at']
+                );
             }
 
             DB::commit();
@@ -166,5 +227,33 @@ class ReportCardController extends Controller
 
             return back()->with('error', 'Error saving data: '.$e->getMessage());
         }
+    }
+
+    /**
+     * @return array{first_name: string, last_name: string}|null
+     */
+    private function parseStudentName(string $studentName): ?array
+    {
+        $parts = explode(',', $studentName, 2);
+
+        if (count($parts) < 2) {
+            return null;
+        }
+
+        [$lastName, $firstNameRaw] = array_map('trim', $parts);
+
+        // Remove any middle initials (single capital letter with optional period).
+        $firstNameParts = array_filter(
+            explode(' ', $firstNameRaw),
+            fn (string $part): bool => ! preg_match('/^[A-Z]\.?$/', $part)
+        );
+
+        $firstName = trim(implode(' ', $firstNameParts));
+
+        if ($firstName === '' || $lastName === '') {
+            return null;
+        }
+
+        return ['first_name' => $firstName, 'last_name' => $lastName];
     }
 }

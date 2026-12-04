@@ -51,7 +51,8 @@ class TeacherClassController extends Controller
             $allClassIds = $advisoryClassIds->merge($scheduledClassIds)->unique();
 
             $classes = Classes::whereIn('id', $allClassIds)
-                ->with(['section.gradeLevel', 'teacher.user', 'enrollments'])
+                ->with(['section.gradeLevel', 'teacher.user'])
+                ->withCount('enrollments')
                 ->get()
                 ->sortBy('section.gradeLevel.level');
 
@@ -91,7 +92,8 @@ class TeacherClassController extends Controller
 
             if ($isAdviser) {
                 $allClasses = Classes::where('section_id', $class->section_id)
-                    ->with(['schoolYear', 'teacher.user', 'enrollments'])
+                    ->with(['schoolYear', 'teacher.user'])
+                    ->withCount('enrollments')
                     ->orderByDesc('school_year_id')
                     ->get();
 
@@ -101,7 +103,7 @@ class TeacherClassController extends Controller
                         'school_year' => $c->schoolYear ? $c->schoolYear->name : 'N/A',
                         'adviser' => $c->teacher && $c->teacher->user ? ($c->teacher->user->first_name.' '.$c->teacher->user->last_name) : 'N/A',
                         'capacity' => $c->capacity,
-                        'enrolled' => $c->enrollments->count(),
+                        'enrolled' => (int) $c->enrollments_count,
                     ];
                 });
 

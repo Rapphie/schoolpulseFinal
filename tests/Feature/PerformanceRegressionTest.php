@@ -267,6 +267,68 @@ class PerformanceRegressionTest extends TestCase
         $this->assertLessThanOrEqual(30, $count, "assessment page issued {$count} queries");
     }
 
+    public function test_student_profile_page_query_count_does_not_grow_with_attendance_rows(): void
+    {
+        $student = Student::where('student_id', 'LIKE', 'PERF-%')->orderBy('id')->firstOrFail();
+
+        $request = fn () => $this->actingAs($this->teacherUser)
+            ->get(route('teacher.students.show', $student));
+
+        $request();
+
+        $this->seedAttendanceDays(5);
+        $small = $this->countQueries($request);
+
+        $this->seedAttendanceDays(10);
+        $large = $this->countQueries($request);
+
+        $this->assertSame(
+            $small,
+            $large,
+            "Student profile page query count grew from {$small} to {$large} when attendance rows were added."
+        );
+    }
+
+    public function test_attendance_save_uses_a_bulk_write_instead_of_one_write_per_student(): void
+    {
+        $studentIds = Student::where('student_id', 'LIKE', 'PERF-%')
+            ->orderBy('id')
+            ->limit(10)
+            ->pluck('id')
+            ->all();
+
+        $payload = [
+            'section_id' => $this->section->id,
+            'subject_id' => $this->subject->id,
+            'date' => now()->toDateString(),
+            'quarter' => '1st Quarter',
+            'status' => array_fill_keys($studentIds, 'present'),
+        ];
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        $response = $this->actingAs($this->teacherUser)->post(
+            route('teacher.attendance.save'),
+            $payload,
+            ['Accept' => 'application/json']
+        );
+
+        $log = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $response->assertOk();
+
+        $writeQueries = array_filter(
+            $log,
+            fn (array $entry): bool => (bool) preg_match('/^(insert|update|delete)\b/i', $entry['query'])
+                && str_contains(strtolower($entry['query']), 'attendances')
+        );
+
+        $this->assertLessThanOrEqual(2, count($writeQueries), 'Attendance save issued '.count($writeQueries).' attendance write statements for 10 students.');
+        $this->assertSame(10, \App\Models\Attendance::query()->count());
+    }
+
     public function test_feature_snapshot_persistence_is_a_single_upsert(): void
     {
         $studentIds = Student::where('student_id', 'LIKE', 'PERF-%')->pluck('id')->all();

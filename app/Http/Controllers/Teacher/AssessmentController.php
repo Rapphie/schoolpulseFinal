@@ -262,11 +262,11 @@ class AssessmentController extends Controller
             ->with([
                 'section.gradeLevel',
                 'teacher.user',
-                'enrollments',
                 'schedules' => function ($query) use ($teacher) {
                     $query->where('teacher_id', $teacher->id)->with('subject');
                 },
             ])
+            ->withCount('enrollments')
             ->get()
             ->sortBy('section.gradeLevel.level')
             ->values();

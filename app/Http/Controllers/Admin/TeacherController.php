@@ -38,11 +38,9 @@ class TeacherController extends Controller
             'classes.section.gradeLevel',
         ])->get();
 
-        $sections = Section::all();
-        $subjects = Subject::all();
-        $gradeLevels = GradeLevel::orderBy('level')->get();
+        $gradeLevels = GradeLevel::query()->select(['id', 'name', 'level'])->orderBy('level')->get();
 
-        return view('admin.teachers.index', compact('teachers', 'subjects', 'sections', 'gradeLevels'));
+        return view('admin.teachers.index', compact('teachers', 'gradeLevels'));
     }
 
     /**

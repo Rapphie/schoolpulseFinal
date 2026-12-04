@@ -89,7 +89,7 @@ class EnrollmentPageDataService
             'grade_level' => $class->section->gradeLevel->name,
             'grade_level_id' => $class->section->gradeLevel->id,
             'section_name' => $class->section->name,
-            'enrolled' => $class->enrollments->count(),
+            'enrolled' => (int) ($class->enrollments_count ?? 0),
             'capacity' => $class->capacity,
         ])->values();
     }
