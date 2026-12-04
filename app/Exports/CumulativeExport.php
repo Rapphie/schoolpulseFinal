@@ -5,9 +5,9 @@ namespace App\Exports;
 use App\Models\Attendance;
 use App\Models\Enrollment;
 use App\Models\Grade;
-use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
@@ -40,7 +40,7 @@ class CumulativeExport implements WithMultipleSheets
     }
 }
 
-class EnrollmentSheet implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStyles, WithTitle
+class EnrollmentSheet implements FromQuery, ShouldAutoSize, WithChunkReading, WithHeadings, WithMapping, WithStyles, WithTitle
 {
     protected ?int $schoolYearId;
 
@@ -60,7 +60,7 @@ class EnrollmentSheet implements FromCollection, ShouldAutoSize, WithHeadings, W
         return 'Enrollment';
     }
 
-    public function collection(): Collection
+    public function query()
     {
         return Enrollment::query()
             ->select(
@@ -83,8 +83,12 @@ class EnrollmentSheet implements FromCollection, ShouldAutoSize, WithHeadings, W
             ->when($this->classId, fn ($q) => $q->where('classes.id', $this->classId))
             ->orderBy('grade_levels.level')
             ->orderBy('sections.name')
-            ->orderBy('students.last_name')
-            ->get();
+            ->orderBy('students.last_name');
+    }
+
+    public function chunkSize(): int
+    {
+        return 1000;
     }
 
     public function headings(): array
@@ -113,7 +117,7 @@ class EnrollmentSheet implements FromCollection, ShouldAutoSize, WithHeadings, W
     }
 }
 
-class AttendanceSummarySheet implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStyles, WithTitle
+class AttendanceSummarySheet implements FromQuery, ShouldAutoSize, WithChunkReading, WithHeadings, WithMapping, WithStyles, WithTitle
 {
     protected ?int $schoolYearId;
 
@@ -133,7 +137,7 @@ class AttendanceSummarySheet implements FromCollection, ShouldAutoSize, WithHead
         return 'Attendance Summary';
     }
 
-    public function collection(): Collection
+    public function query()
     {
         return Attendance::query()
             ->select(
@@ -158,8 +162,12 @@ class AttendanceSummarySheet implements FromCollection, ShouldAutoSize, WithHead
             ->when($this->classId, fn ($q) => $q->where('classes.id', $this->classId))
             ->groupBy('sections.id', 'sections.name', 'grade_levels.id', 'grade_levels.name', 'grade_levels.level')
             ->orderBy('grade_levels.level')
-            ->orderBy('sections.name')
-            ->get();
+            ->orderBy('sections.name');
+    }
+
+    public function chunkSize(): int
+    {
+        return 1000;
     }
 
     public function headings(): array
@@ -192,7 +200,7 @@ class AttendanceSummarySheet implements FromCollection, ShouldAutoSize, WithHead
     }
 }
 
-class GradesSummarySheet implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStyles, WithTitle
+class GradesSummarySheet implements FromQuery, ShouldAutoSize, WithChunkReading, WithHeadings, WithMapping, WithStyles, WithTitle
 {
     protected ?int $schoolYearId;
 
@@ -212,7 +220,7 @@ class GradesSummarySheet implements FromCollection, ShouldAutoSize, WithHeadings
         return 'Grades Summary';
     }
 
-    public function collection(): Collection
+    public function query()
     {
         return Grade::query()
             ->select(
@@ -241,8 +249,12 @@ class GradesSummarySheet implements FromCollection, ShouldAutoSize, WithHeadings
             ->groupBy('sections.id', 'sections.name', 'grade_levels.id', 'grade_levels.name', 'grade_levels.level', 'subjects.id', 'subjects.name')
             ->orderBy('grade_levels.level')
             ->orderBy('sections.name')
-            ->orderBy('subjects.name')
-            ->get();
+            ->orderBy('subjects.name');
+    }
+
+    public function chunkSize(): int
+    {
+        return 1000;
     }
 
     public function headings(): array

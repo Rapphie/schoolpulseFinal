@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Attendance;
 use App\Models\Classes;
 use App\Models\Grade;
 use App\Models\GradeLevelSubject;
@@ -63,16 +62,10 @@ class ReportCardOutputController extends Controller
             $gradesData = $processedGrades['gradesData'];
             $generalAverage = $processedGrades['generalAverage'];
 
-            $attendanceByMonth = Attendance::where('student_id', $student->id)
-                ->where('school_year_id', $schoolYear->id)
-                ->get()
-                ->groupBy(fn ($attendance) => (int) date('n', strtotime((string) $attendance->date)))
-                ->map(function ($rows) {
-                    return (object) [
-                        'present_days' => $rows->whereIn('status', ['present', 'late', 'excused'])->count(),
-                        'absent_days' => $rows->where('status', 'absent')->count(),
-                    ];
-                });
+            $attendanceByMonth = ReportCardAttendanceService::monthlyAttendanceCounts(
+                (int) $student->id,
+                (int) $schoolYear->id
+            );
 
             $attendanceSummary = ReportCardAttendanceService::summarizeAttendanceByReportCardMonth(
                 $attendanceByMonth,

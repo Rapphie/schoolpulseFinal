@@ -78,8 +78,12 @@ class TeacherController extends Controller
      */
     public function create()
     {
-        $subjects = Subject::all();
-        $sections = Section::all();
+        $subjects = Subject::query()->select(['id', 'name', 'code'])->orderBy('name')->get();
+        $sections = Section::query()
+            ->select(['id', 'name', 'grade_level_id'])
+            ->with('gradeLevel:id,name,level')
+            ->orderBy('name')
+            ->get();
 
         return view('admin.teachers.create', compact('subjects', 'sections'));
     }

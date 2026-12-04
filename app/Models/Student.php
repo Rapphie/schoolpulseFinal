@@ -80,9 +80,20 @@ class Student extends Model
         $key = $schoolYearId ?? 'latest';
 
         if (! array_key_exists($key, $this->profileCache)) {
-            $this->profileCache[$key] = $schoolYearId
-                ? $this->profiles()->where('school_year_id', $schoolYearId)->first()
-                : $this->profiles()->orderByDesc('school_year_id')->first();
+            // Callers that hydrate students for a page should eager load the
+            // filtered `profiles` relation; reusing it here keeps profile
+            // lookups off the per-row query path.
+            if ($this->relationLoaded('profiles')) {
+                $profiles = $this->getRelation('profiles');
+
+                $this->profileCache[$key] = $schoolYearId
+                    ? $profiles->firstWhere('school_year_id', $schoolYearId)
+                    : $profiles->sortByDesc('school_year_id')->first();
+            } else {
+                $this->profileCache[$key] = $schoolYearId
+                    ? $this->profiles()->where('school_year_id', $schoolYearId)->first()
+                    : $this->profiles()->orderByDesc('school_year_id')->first();
+            }
         }
 
         return $this->profileCache[$key];

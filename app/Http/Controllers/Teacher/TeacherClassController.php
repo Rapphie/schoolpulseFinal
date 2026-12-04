@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Teacher\GetSectionsByGradeLevelRequest;
 use App\Http\Requests\Teacher\RenameTeacherSectionRequest;
 use App\Http\Requests\Teacher\StoreTeacherScheduleRequest;
-use App\Models\Attendance;
 use App\Models\Classes;
 use App\Models\Grade;
 use App\Models\GradeLevelSubject;
@@ -553,16 +552,10 @@ class TeacherClassController extends Controller
             $gradesData = $processedGrades['gradesData'];
             $generalAverage = $processedGrades['generalAverage'];
 
-            $attendanceByMonth = Attendance::where('student_id', $student->id)
-                ->where('school_year_id', $activeSchoolYear->id)
-                ->get()
-                ->groupBy(fn ($attendance) => (int) date('n', strtotime((string) $attendance->date)))
-                ->map(function ($rows) {
-                    return (object) [
-                        'present_days' => $rows->whereIn('status', ['present', 'late', 'excused'])->count(),
-                        'absent_days' => $rows->where('status', 'absent')->count(),
-                    ];
-                });
+            $attendanceByMonth = ReportCardAttendanceService::monthlyAttendanceCounts(
+                (int) $student->id,
+                (int) $activeSchoolYear->id
+            );
 
             $attendanceSummary = ReportCardAttendanceService::summarizeAttendanceByReportCardMonth(
                 $attendanceByMonth,

@@ -250,6 +250,118 @@ splitting `Sf2WorkbookExportService` (625 lines), further thinning
 `AdminReportController` (557 lines), and carving the few 400-500 line
 extracted partials/service bundles. None of these represent correctness,
 security, or maintainability debt of the kind this refactor addressed.
+## Performance hardening (starting round 47)
+
+A second, explicitly performance-focused programme started after the
+refactoring programme above: resolve N+1 queries, missing indexes, full-model
+hydration for narrow reads, work that runs mid-request instead of in a queue,
+unbounded `get()` calls over large tables, and in-PHP counting that belongs in
+SQL.
+
+### Audit method (round 47)
+
+A throwaway application-wide audit harness seeded a realistic data set
+(2 grade levels / classes, 38 students, 3 subjects, 4 quarters of assessments
+and scores, 20 school days of attendance, LLC and interventions) and exercised
+~75 role-reachable GET endpoints. Each run recorded:
+
+- lazy-loading violations with `Model::preventLazyLoading()` (Laravel only
+  arms its detector for models hydrated as collections, so the fixture needs
+  more than one row per relation);
+- every SQL statement per request, normalised through the query log, to find
+  statements repeated once per row.
+
+The harness was then converted into the permanent
+`PerformanceAuditTest` (single sweep, ~13s) which fails on any lazy-load
+violation or any statement repeated more than four times in a request.
+
+Audit findings and fixes (round 47):
+
+- **Duplicated quarter-active EXISTS query.** `SchoolYearQuarter::isCurrent()`
+  ran `select exists(... where is_manually_set_active = 1)` on every status
+  render (17-21x per admin page). Memoised per request and invalidated on
+  quarter save/delete.
+- **Student profile N+1.** `Student::profileFor()` queried
+  `student_profiles` once per student (30 queries on the assessment page).
+  It now reuses an eager-loaded `profiles` relation, and the assessment page
+  loads the filtered relation for the class's school year.
+- **Attendance profile lookup N+1.** `getStudents` resolved each
+  `student_profile_id` with `StudentProfile::find()` in a loop; it now uses
+  the student<->profile map it already built.
+- **Attendance pattern page.** Loaded every attendance row for a teacher's
+  students (whole year) and counted statuses per month in Blade. Replaced
+  with one grouped aggregate query; view consumes monthly counts.
+- **Report card / student grades attendance.** Both loaded every attendance
+  row for a student-year and counted in PHP. Added
+  `ReportCardAttendanceService::monthlyAttendanceCounts()` (SUM aggregate per
+  month) used by both paths.
+- **Teacher-attendance summary.** Four `COUNT` queries replaced by one
+  conditional-SUM aggregate; authorization exceptions are re-thrown instead
+  of being swallowed into a 500.
+- **Section manage page.** The same teacher/user rows were loaded four times
+  through separate relation paths; they are fetched once and re-attached.
+- **Teacher create page.** `Section::all()` without `gradeLevel` caused a
+  lazy load; now eager loaded with a column selection.
+- **Feature snapshot persistence.** `StudentFeaturesService::persistSnapshots`
+  issued one `updateOrInsert` per student; replaced with one bulk `upsert`.
+- **Export memory.** `AttendanceExport`, `GradesExport`, `EnrolleesExport`,
+  `TeacherEnrolleesReport` and the three `CumulativeExport` sheets switched
+  from `FromCollection` (hydrate everything, then write) to `FromQuery` +
+  chunked reading, with explicit column lists and joins instead of
+  eager-loaded relations.
+- **Attendance SF2 export.** Attendance rows and student lists now select only
+  the columns the workbook reads; an unused profiles eager load was removed.
+- **Broken Vite entries (correctness bug found by the audit).** Six views
+  referenced `resources/resources/js/...` because of a doubled prefix, so
+  those pages threw "Unable to locate file in Vite manifest" in built mode.
+  Fixed, and `ViewAssetsTest` now asserts every `@vite()` entry exists and is
+  part of the build manifest.
+
+### New indexes (round 47)
+
+Migration `2026_12_04_000000_add_query_performance_indexes.php` adds 27
+composite indexes matching real predicates: attendances
+(teacher/year/date, profile/date, student/year/date), assessment scores by
+profile/assessment and student/assessment, assessments by
+class/subject/quarter and year/assessment_date, grades
+(teacher/year/updated, subject/profile/student with year/quarter), enrollments
+(class/year/status, teacher/year), classes (teacher/year), schedules
+(teacher/class, class/start_time, teacher/start_time), student profiles
+(year/status, year/grade), interventions (teacher/year/status, year/status),
+LLC (teacher/year/created), and student name ordering.
+`SchemaIndexTest` asserts all of them still exist.
+
+### Performance guards (round 47)
+
+- `PerformanceAuditTest` - application-wide lazy-load and repeated-query sweep.
+- `PerformanceRegressionTest` - row-count invariance for the assessment page
+  and attendance pattern page (query count must not grow when students or
+  attendance rows are added); query budgets for the dashboard/assessment
+  page; single-statement feature snapshot upsert; export streaming contract.
+- `SchemaIndexTest` - composite index contract.
+- `ViewAssetsTest` - Vite entry resolution (also catches the doubled-prefix
+  bug above).
+
+### Still to do (performance programme)
+
+- [ ] **Background jobs for heavy request work.** SF2 workbook generation,
+  report-card .docx generation, cumulative/grades/attendance Excel exports,
+  class-record/report-card imports and the absenteeism analytics payload
+  currently run inside the request. Move them to queued jobs with a stored
+  artifact/download-ready state and polling UI (queue connection is already
+  `database`; grade recalculation is already queued).
+- [ ] **Cursor/chunk processing for remaining large reads.**
+  `TeacherClassController::getGradesForSection` still hydrates all grades for
+  a section in one JSON response (endpoint may be dead - confirm before
+  deleting/streaming); review `GuardianService` and
+  `EnrollmentPageDataService` attendance reads.
+- [ ] **Remove redundant single-column indexes** superseded by the new
+  composite ones (MySQL never needs both) once production query plans have
+  been confirmed on real data.
+- [ ] **Queue-backed analytics warming.** Cache-miss requests still call the
+  Python feature-tables endpoint synchronously (15s timeout); pre-warm the
+  cache from a job/command so page requests always hit the cache.
+
 ## Verification commands
 
 ```bash

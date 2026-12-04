@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Teacher;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Teacher\ExportAttendancePatternSf2Request;
-use App\Models\Attendance;
 use App\Models\Classes;
 use App\Models\GradeLevel;
 use App\Models\Schedule;
@@ -17,6 +16,7 @@ use App\Services\Attendance\Sf2WorkbookExportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -60,7 +60,7 @@ class AttendanceController extends Controller
 
         // Only run the main query if a filter has been applied
         if ($selectedGradeLevelId || $selectedSectionId || $selectedSubjectId) {
-            $studentQuery = Student::query();
+            $studentQuery = Student::query()->select(['id', 'first_name', 'last_name']);
 
             // Correctly filter students by section or grade level through their enrollment in the active year
             $studentQuery->whereHas('enrollments', function ($query) use ($selectedSectionId, $selectedGradeLevelId, $classIds, $activeSchoolYear) {
@@ -78,22 +78,19 @@ class AttendanceController extends Controller
                 }
             });
 
-            // Eager load attendance records to prevent N+1 queries.
-            // This query is now less strict, relying primarily on the teacher_id.
-            $studentQuery->with(['attendances' => function ($query) use ($teacher, $selectedSubjectId) {
-                $query->where('teacher_id', $teacher->id); // Rely on the teacher ID
+            $students = $studentQuery->orderBy('last_name')->orderBy('first_name')->get();
 
-                if ($selectedSubjectId) {
-                    $query->where('subject_id', $selectedSubjectId);
-                }
-            }]);
+            // Aggregate once on the database side instead of hydrating every
+            // attendance row for the teacher's students and counting in Blade.
+            $attendanceSummary = $this->monthlyAttendanceSummary(
+                $students->pluck('id')->all(),
+                (int) $teacher->id,
+                (int) $activeSchoolYear->id,
+                $selectedSubjectId ? (int) $selectedSubjectId : null
+            );
 
-            $students = $studentQuery->orderBy('last_name')->get();
-
-            // Process the already-loaded attendance records in PHP
-            $students->each(function ($student) {
-                $student->attendance_summary = $student->attendances
-                    ->groupBy(fn ($att) => \Carbon\Carbon::parse($att->date)->format('F'));
+            $students->each(function ($student) use ($attendanceSummary) {
+                $student->attendance_summary = $attendanceSummary[$student->id] ?? [];
             });
         }
 
@@ -106,6 +103,43 @@ class AttendanceController extends Controller
             'selectedSectionId',
             'selectedSubjectId'
         ));
+    }
+
+    /**
+     * @param  array<int, int>  $studentIds
+     * @return array<int, array<string, array{present: int, absent: int, late: int, excused: int}>>
+     */
+    private function monthlyAttendanceSummary(array $studentIds, int $teacherId, int $schoolYearId, ?int $subjectId): array
+    {
+        if ($studentIds === []) {
+            return [];
+        }
+
+        $rows = DB::table('attendances')
+            ->selectRaw("student_id, DATE_FORMAT(date, '%M') as month_name")
+            ->selectRaw("SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present_count")
+            ->selectRaw("SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent_count")
+            ->selectRaw("SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late_count")
+            ->selectRaw("SUM(CASE WHEN status = 'excused' THEN 1 ELSE 0 END) as excused_count")
+            ->whereIn('student_id', $studentIds)
+            ->where('teacher_id', $teacherId)
+            ->where('school_year_id', $schoolYearId)
+            ->when($subjectId, fn ($query) => $query->where('subject_id', $subjectId))
+            ->groupBy('student_id', 'month_name')
+            ->get();
+
+        $summary = [];
+
+        foreach ($rows as $row) {
+            $summary[(int) $row->student_id][$row->month_name] = [
+                'present' => (int) $row->present_count,
+                'absent' => (int) $row->absent_count,
+                'late' => (int) $row->late_count,
+                'excused' => (int) $row->excused_count,
+            ];
+        }
+
+        return $summary;
     }
 
     public function exportAttendancePattern(ExportAttendancePatternSf2Request $request): BinaryFileResponse|RedirectResponse

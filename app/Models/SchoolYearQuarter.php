@@ -13,8 +13,27 @@ class SchoolYearQuarter extends Model
     protected static function booted(): void
     {
         // Manual quarter activation changes which school year is active.
-        static::saved(fn () => SchoolYear::forgetRealActiveCache());
-        static::deleted(fn () => SchoolYear::forgetRealActiveCache());
+        static::saved(function (): void {
+            SchoolYear::forgetRealActiveCache();
+            self::forgetManuallyActiveCache();
+        });
+        static::deleted(function (): void {
+            SchoolYear::forgetRealActiveCache();
+            self::forgetManuallyActiveCache();
+        });
+    }
+
+    /**
+     * Request-scoped memo for "is any quarter manually activated?".
+     *
+     * isCurrent() is called from the status accessors rendered in several
+     * tables per page; without this every call issues the same EXISTS query.
+     */
+    private static ?bool $manuallyActiveExists = null;
+
+    public static function forgetManuallyActiveCache(): void
+    {
+        self::$manuallyActiveExists = null;
     }
 
     protected $fillable = [
@@ -112,8 +131,7 @@ class SchoolYearQuarter extends Model
         }
 
         // Fallback for when no quarter is manually set as active
-        $manuallyActiveExists = self::where('is_manually_set_active', true)->exists();
-        if ($manuallyActiveExists) {
+        if (self::$manuallyActiveExists ??= self::where('is_manually_set_active', true)->exists()) {
             return false;
         }
 

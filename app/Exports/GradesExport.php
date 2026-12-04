@@ -4,15 +4,18 @@ namespace App\Exports;
 
 use App\Models\Grade;
 use App\Support\GradeEvaluation;
-use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class GradesExport implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStyles
+/**
+ * Grades export, streamed in chunks from a single joined query.
+ */
+class GradesExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithHeadings, WithMapping, WithStyles
 {
     private ?int $schoolYearId;
 
@@ -30,21 +33,9 @@ class GradesExport implements FromCollection, ShouldAutoSize, WithHeadings, With
         $this->filterType = $filterType;
     }
 
-    public function collection(): Collection
+    public function query()
     {
         $query = Grade::query()
-            ->select(
-                'grades.*',
-                'students.lrn',
-                'students.first_name',
-                'students.last_name',
-                'subjects.name as subject_name',
-                'sections.name as section_name',
-                'grade_levels.name as grade_level_name',
-                'grade_levels.level as grade_level',
-                'users.first_name as teacher_first_name',
-                'users.last_name as teacher_last_name'
-            )
             ->join('students', 'grades.student_id', '=', 'students.id')
             ->join('subjects', 'grades.subject_id', '=', 'subjects.id')
             ->leftJoin('teachers', 'grades.teacher_id', '=', 'teachers.id')
@@ -56,6 +47,19 @@ class GradesExport implements FromCollection, ShouldAutoSize, WithHeadings, With
             ->leftJoin('classes', 'enrollments.class_id', '=', 'classes.id')
             ->leftJoin('sections', 'classes.section_id', '=', 'sections.id')
             ->leftJoin('grade_levels', 'sections.grade_level_id', '=', 'grade_levels.id')
+            ->select([
+                'grades.grade',
+                'grades.quarter',
+                'students.lrn',
+                'students.first_name',
+                'students.last_name',
+                'subjects.name as subject_name',
+                'sections.name as section_name',
+                'grade_levels.name as grade_level_name',
+                'grade_levels.level as grade_level',
+                'users.first_name as teacher_first_name',
+                'users.last_name as teacher_last_name',
+            ])
             ->when($this->schoolYearId, function ($query) {
                 $query->where('grades.school_year_id', $this->schoolYearId);
             })
@@ -72,7 +76,6 @@ class GradesExport implements FromCollection, ShouldAutoSize, WithHeadings, With
         } elseif ($this->filterType === 'failing') {
             $query->where('grades.grade', '<', 75);
         } elseif ($this->filterType === 'highest') {
-            // Get the max grade value first
             $maxGrade = (clone $query)->max('grades.grade');
             if ($maxGrade) {
                 $query->where('grades.grade', '=', $maxGrade);
@@ -84,7 +87,12 @@ class GradesExport implements FromCollection, ShouldAutoSize, WithHeadings, With
             ->orderBy('sections.name')
             ->orderBy('students.last_name')
             ->orderBy('grades.quarter')
-            ->get();
+            ->orderBy('grades.id');
+    }
+
+    public function chunkSize(): int
+    {
+        return 1000;
     }
 
     public function headings(): array

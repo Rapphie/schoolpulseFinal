@@ -140,5 +140,5 @@
         ];
     @endphp
     <script type="application/json" id="least-learned-show-page-data">@json($pageData)</script>
-    @vite('resources/resources/js/pages/teacher/least-learned-show.js')
+    @vite('resources/js/pages/teacher/least-learned-show.js')
 @endpush

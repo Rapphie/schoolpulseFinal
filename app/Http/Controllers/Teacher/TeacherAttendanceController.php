@@ -214,18 +214,21 @@ class TeacherAttendanceController extends Controller
 
             $date = $request->input('date');
 
-            $students = Student::whereIn('id', function ($query) use ($class, $activeSchoolYear) {
-                $query->select('student_id')
-                    ->from('enrollments')
-                    ->where('class_id', $class->id)
-                    ->where('school_year_id', $activeSchoolYear->id);
-            })->orderBy('last_name')->orderBy('first_name')->get();
+            $students = Student::query()
+                ->select(['id', 'student_id', 'lrn', 'first_name', 'last_name', 'gender'])
+                ->whereIn('id', function ($query) use ($class, $activeSchoolYear) {
+                    $query->select('student_id')
+                        ->from('enrollments')
+                        ->where('class_id', $class->id)
+                        ->where('school_year_id', $activeSchoolYear->id);
+                })->orderBy('last_name')->orderBy('first_name')->get();
 
             $studentIds = $students->pluck('id')->toArray();
             $profileMap = \App\Models\StudentProfile::whereIn('student_id', $studentIds)
                 ->where('school_year_id', $activeSchoolYear->id)
                 ->pluck('id', 'student_id')
                 ->toArray();
+            $studentIdByProfileId = array_flip($profileMap);
 
             $profileIds = array_values($profileMap);
 
@@ -252,13 +255,15 @@ class TeacherAttendanceController extends Controller
             foreach ($existingAttendanceRows as $att) {
                 $resolvedStudentId = $att->student_id;
                 if (! $resolvedStudentId && $att->student_profile_id) {
-                    $resolvedStudentId = \App\Models\StudentProfile::find($att->student_profile_id)?->student_id;
+                    $resolvedStudentId = $studentIdByProfileId[$att->student_profile_id] ?? null;
                 }
                 if ($resolvedStudentId) {
                     if (! isset($attendance[$resolvedStudentId])) {
                         $attendance[$resolvedStudentId] = [
                             'status' => $att->status,
-                            'remarks' => $att->remarks,
+                            // attendances has no remarks column; kept for the
+                            // JSON contract consumed by attendance/take.js.
+                            'remarks' => null,
                         ];
                     }
                 }
@@ -524,11 +529,19 @@ class TeacherAttendanceController extends Controller
                 $attendanceQuery->where('subject_id', $subjectId);
             }
 
+            // One aggregate round-trip instead of four COUNT queries.
+            $statusTotals = (clone $attendanceQuery)
+                ->selectRaw("SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present_count")
+                ->selectRaw("SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late_count")
+                ->selectRaw("SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent_count")
+                ->selectRaw("SUM(CASE WHEN status = 'excused' THEN 1 ELSE 0 END) as excused_count")
+                ->first();
+
             $stats = [
-                'present_count' => (clone $attendanceQuery)->where('status', 'present')->count(),
-                'late_count' => (clone $attendanceQuery)->where('status', 'late')->count(),
-                'absent_count' => (clone $attendanceQuery)->where('status', 'absent')->count(),
-                'excused_count' => (clone $attendanceQuery)->where('status', 'excused')->count(),
+                'present_count' => (int) ($statusTotals->present_count ?? 0),
+                'late_count' => (int) ($statusTotals->late_count ?? 0),
+                'absent_count' => (int) ($statusTotals->absent_count ?? 0),
+                'excused_count' => (int) ($statusTotals->excused_count ?? 0),
             ];
 
             $studentAttendanceQuery = Attendance::where('attendances.class_id', $classId)
@@ -596,6 +609,10 @@ class TeacherAttendanceController extends Controller
                 'total_records_in_range' => $totalRecordsInRange,
             ]);
         } catch (Throwable $e) {
+            if ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+                throw $e;
+            }
+
             Log::error('TeacherAttendanceController@getAttendanceSummary error: '.$e->getMessage(), ['exception' => $e]);
 
             return response()->json(['success' => false, 'message' => 'Unable to retrieve summary: '.$e->getMessage()], 500);

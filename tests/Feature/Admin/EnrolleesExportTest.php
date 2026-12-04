@@ -105,7 +105,7 @@ class EnrolleesExportTest extends TestCase
         $this->assertStringContainsString('.csv', $contentDisposition);
 
         $export = new EnrolleesExport(null, null, $schoolYear->id);
-        $rows = $export->collection();
+        $rows = $export->query()->get();
         $targetEnrollment = $rows->firstWhere('student_id', $student->id);
 
         $this->assertNotNull($targetEnrollment);
@@ -218,7 +218,7 @@ class EnrolleesExportTest extends TestCase
         ]);
 
         $export = new EnrolleesExport(null, null, $schoolYear->id, $this->admin->id);
-        $rows = $export->collection();
+        $rows = $export->query()->get();
 
         $this->assertCount(1, $rows);
         $this->assertSame($studentOne->id, $rows->first()->student_id);

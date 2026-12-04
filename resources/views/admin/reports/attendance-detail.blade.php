@@ -176,5 +176,5 @@
         ];
     @endphp
     <script type="application/json" id="attendance-detail-page-data">@json($pageData)</script>
-    @vite('resources/resources/js/pages/admin/attendance-detail.js')
+    @vite('resources/js/pages/admin/attendance-detail.js')
 @endpush

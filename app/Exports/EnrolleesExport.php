@@ -4,9 +4,9 @@ namespace App\Exports;
 
 use App\Models\Enrollment;
 use Carbon\Carbon;
-use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
@@ -14,7 +14,11 @@ use Maatwebsite\Excel\Concerns\WithStyles;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class EnrolleesExport implements FromCollection, ShouldAutoSize, WithColumnFormatting, WithHeadings, WithMapping, WithStyles
+/**
+ * Enrollees export streamed in chunks; joins replace eager-loaded models so
+ * the export no longer hydrates every enrollment, class, section and user.
+ */
+class EnrolleesExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithColumnFormatting, WithHeadings, WithMapping, WithStyles
 {
     private ?int $classId;
 
@@ -32,35 +36,64 @@ class EnrolleesExport implements FromCollection, ShouldAutoSize, WithColumnForma
         $this->enrolledByUserId = $enrolledByUserId;
     }
 
-    public function collection(): Collection
+    public function query()
     {
         return Enrollment::query()
-            ->with([
-                'student',
-                'class.section.gradeLevel',
-                'class.teacher.user',
-                'teacher.user',
-                'enrolledByUser',
-                'schoolYear',
+            ->join('students', 'enrollments.student_id', '=', 'students.id')
+            ->leftJoin('classes', 'enrollments.class_id', '=', 'classes.id')
+            ->leftJoin('sections', 'classes.section_id', '=', 'sections.id')
+            ->leftJoin('grade_levels', 'sections.grade_level_id', '=', 'grade_levels.id')
+            ->leftJoin('school_years', 'enrollments.school_year_id', '=', 'school_years.id')
+            ->leftJoin('teachers as enrollment_teacher', 'enrollments.teacher_id', '=', 'enrollment_teacher.id')
+            ->leftJoin('users as enrollment_teacher_user', 'enrollment_teacher.user_id', '=', 'enrollment_teacher_user.id')
+            ->leftJoin('teachers as class_teacher', 'classes.teacher_id', '=', 'class_teacher.id')
+            ->leftJoin('users as class_teacher_user', 'class_teacher.user_id', '=', 'class_teacher_user.id')
+            ->leftJoin('users as enrolled_by_users', 'enrollments.enrolled_by_user_id', '=', 'enrolled_by_users.id')
+            ->select([
+                'enrollments.student_id as student_id',
+                'enrollments.enrolled_by_user_id as enrolled_by_user_id',
+                'school_years.name as school_year_name',
+                'grade_levels.name as grade_level_name',
+                'grade_levels.level as grade_level_value',
+                'sections.name as section_name',
+                'classes.id as class_id',
+                'students.lrn',
+                'students.first_name',
+                'students.last_name',
+                'students.gender',
+                'enrollments.status',
+                'enrollments.enrollment_date',
+                'enrollments.created_at as enrollment_created_at',
+                'enrolled_by_users.first_name as enrolled_by_first_name',
+                'enrolled_by_users.last_name as enrolled_by_last_name',
+                'enrollment_teacher.id as enrollment_teacher_id',
+                'enrollment_teacher_user.first_name as enrollment_teacher_first_name',
+                'enrollment_teacher_user.last_name as enrollment_teacher_last_name',
+                'class_teacher.id as class_teacher_id',
+                'class_teacher_user.first_name as class_teacher_first_name',
+                'class_teacher_user.last_name as class_teacher_last_name',
             ])
             ->when($this->classId, function ($query) {
-                $query->where('class_id', $this->classId);
+                $query->where('enrollments.class_id', $this->classId);
             })
             ->when($this->gradeLevel, function ($query) {
-                $query->whereHas('class.section.gradeLevel', function ($gradeQuery) {
-                    $gradeQuery->where('level', $this->gradeLevel);
-                });
+                $query->where('grade_levels.level', $this->gradeLevel);
             })
             ->when($this->schoolYearId, function ($query) {
-                $query->where('school_year_id', $this->schoolYearId);
+                $query->where('enrollments.school_year_id', $this->schoolYearId);
             })
             ->when($this->enrolledByUserId, function ($query) {
-                $query->where('enrolled_by_user_id', $this->enrolledByUserId);
+                $query->where('enrollments.enrolled_by_user_id', $this->enrolledByUserId);
             })
-            ->orderByDesc('school_year_id')
-            ->orderBy('class_id')
-            ->orderBy('student_id')
-            ->get();
+            ->orderByDesc('enrollments.school_year_id')
+            ->orderBy('enrollments.class_id')
+            ->orderBy('enrollments.student_id')
+            ->orderBy('enrollments.id');
+    }
+
+    public function chunkSize(): int
+    {
+        return 1000;
     }
 
     public function headings(): array
@@ -81,28 +114,42 @@ class EnrolleesExport implements FromCollection, ShouldAutoSize, WithColumnForma
 
     public function map($enrollment): array
     {
-        $section = optional(optional($enrollment->class)->section);
-        $gradeLevel = optional($section->gradeLevel);
-        $schoolYearName = optional($enrollment->schoolYear)->name ?? 'N/A';
-        $gradeLabel = $gradeLevel->name ?? ($gradeLevel && $gradeLevel->level ? 'Grade '.$gradeLevel->level : 'N/A');
-        $student = $enrollment->student;
-        $enrolledByName = optional($enrollment->enrolledByUser)->full_name;
-        if (! $enrolledByName) {
-            $enrolledByTeacher = $enrollment->teacher ?? optional($enrollment->class)->teacher;
-            $enrolledByName = $enrolledByTeacher ? (optional($enrolledByTeacher->user)->full_name ?? 'Teacher #'.$enrolledByTeacher->id) : 'N/A';
+        $gradeLabel = $enrollment->grade_level_name
+            ?? ($enrollment->grade_level_value ? 'Grade '.$enrollment->grade_level_value : 'N/A');
+
+        $enrolledByName = trim(
+            (string) $enrollment->enrolled_by_first_name.' '.(string) $enrollment->enrolled_by_last_name
+        );
+
+        if ($enrolledByName === '') {
+            $enrolledByName = trim(
+                (string) $enrollment->enrollment_teacher_first_name.' '.(string) $enrollment->enrollment_teacher_last_name
+            );
         }
+
+        if ($enrolledByName === '') {
+            $enrolledByName = trim(
+                (string) $enrollment->class_teacher_first_name.' '.(string) $enrollment->class_teacher_last_name
+            );
+        }
+
+        if ($enrolledByName === '') {
+            $fallbackTeacherId = $enrollment->enrollment_teacher_id ?? $enrollment->class_teacher_id;
+            $enrolledByName = $fallbackTeacherId ? 'Teacher #'.$fallbackTeacherId : 'N/A';
+        }
+
         $enrollmentDate = $enrollment->enrollment_date
             ? Carbon::parse($enrollment->enrollment_date)
-            : ($enrollment->created_at ? Carbon::parse($enrollment->created_at) : null);
+            : ($enrollment->enrollment_created_at ? Carbon::parse($enrollment->enrollment_created_at) : null);
 
         return [
-            $schoolYearName,
+            $enrollment->school_year_name ?? 'N/A',
             $gradeLabel,
-            $section->name ?? 'N/A',
-            optional($enrollment->class)->id ?? 'N/A',
-            $student->lrn ?? 'N/A',
-            $student ? trim(($student->first_name ?? '').' '.($student->last_name ?? '')) : 'N/A',
-            $student->gender ?? 'N/A',
+            $enrollment->section_name ?? 'N/A',
+            $enrollment->class_id ?? 'N/A',
+            $enrollment->lrn ?? 'N/A',
+            trim((string) $enrollment->first_name.' '.(string) $enrollment->last_name),
+            $enrollment->gender ?? 'N/A',
             ucfirst($enrollment->status ?? 'enrolled'),
             $enrollmentDate ? $enrollmentDate->format('M d, Y') : 'N/A',
             $enrolledByName,

@@ -160,7 +160,7 @@ class Sf2WorkbookExportService
 
         $attendances = Attendance::where('class_id', $this->class->id)
             ->whereBetween('date', [$monthStart->toDateString(), $monthEnd->toDateString()])
-            ->get();
+            ->get(['student_id', 'date', 'subject_id', 'status']);
 
         $subjectOrder = $this->getSubjectScheduleOrder();
 
@@ -259,13 +259,12 @@ class Sf2WorkbookExportService
             return collect();
         }
 
-        return Student::whereHas('enrollments', function ($query): void {
-            $query->where('class_id', $this->class?->id)
-                ->where('school_year_id', $this->activeSchoolYear?->id);
-        })
-            ->with(['profiles' => function ($query): void {
-                $query->where('school_year_id', $this->activeSchoolYear?->id);
-            }])
+        return Student::query()
+            ->select(['id', 'first_name', 'last_name', 'gender'])
+            ->whereHas('enrollments', function ($query): void {
+                $query->where('class_id', $this->class?->id)
+                    ->where('school_year_id', $this->activeSchoolYear?->id);
+            })
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->get();
@@ -415,12 +414,16 @@ class Sf2WorkbookExportService
             ? $monthStart
             : $firstFriday->copy()->addDay();
 
-        $enrollments = Enrollment::with('student')
+        $enrollments = Enrollment::query()
+            ->select(['id', 'student_id', 'class_id', 'school_year_id', 'enrollment_date', 'status'])
+            ->with(['student:id,first_name,last_name,gender'])
             ->where('class_id', $this->class->id)
             ->where('school_year_id', $this->activeSchoolYear->id)
             ->get();
 
-        $profiles = StudentProfile::with('student')
+        $profiles = StudentProfile::query()
+            ->select(['id', 'student_id', 'school_year_id', 'status'])
+            ->with(['student:id,gender'])
             ->where('school_year_id', $this->activeSchoolYear->id)
             ->whereIn('student_id', $students->pluck('id'))
             ->get();

@@ -133,5 +133,5 @@
 @endsection
 
 @push('scripts')
-    @vite('resources/resources/js/pages/teacher/assessments-list.js')
+    @vite('resources/js/pages/teacher/assessments-list.js')
 @endpush

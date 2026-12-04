@@ -287,13 +287,13 @@ class StudentFeaturesService
             ];
         }
 
-        // Insert or update per-student snapshot
-        foreach ($rows as $r) {
-            DB::table('student_feature_snapshots')->updateOrInsert(
-                ['student_id' => $r['student_id'], 'school_year_id' => $r['school_year_id'], 'model_version' => $r['model_version']],
-                ['features' => $r['features'], 'computed_at' => $r['computed_at'], 'updated_at' => $r['updated_at']]
-            );
-        }
+        // Insert or update every snapshot in a single statement. The loop
+        // over updateOrInsert() used to issue one round-trip per student.
+        DB::table('student_feature_snapshots')->upsert(
+            $rows,
+            ['student_id', 'school_year_id', 'model_version'],
+            ['features', 'computed_at', 'updated_at']
+        );
     }
 
     /**

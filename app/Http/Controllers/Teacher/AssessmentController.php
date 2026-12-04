@@ -97,7 +97,11 @@ class AssessmentController extends Controller
         $this->ensureDefaultAssessments($class, $selectedSubject, $teacher);
 
         // Get all students enrolled in this class
-        $students = $class->students()->orderBy('last_name')->orderBy('first_name')->get();
+        $students = $class->students()
+            ->with(['profiles' => fn ($query) => $query->where('school_year_id', $class->school_year_id)])
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->get();
 
         // Get all assessments for the selected subject grouped by quarter and type
         // Include oral_participation from any teacher so OP is consistent across all quarters/subjects
@@ -283,21 +287,26 @@ class AssessmentController extends Controller
         $scoresByProfile = $scores->whereNotNull('student_profile_id')->keyBy('student_profile_id');
         $scoresByStudent = $scores->whereNotNull('student_id')->keyBy('student_id');
 
-        $students = $class->students()->orderBy('last_name')->orderBy('first_name')->get()->map(function ($student) use ($scoresByProfile, $scoresByStudent, $class) {
-            $profile = $student->profileFor($class->school_year_id);
-            $score = null;
-            if ($profile) {
-                $score = $scoresByProfile->get($profile->id);
-            }
-            if (! $score) {
-                $score = $scoresByStudent->get($student->id);
-            }
+        $students = $class->students()
+            ->with(['profiles' => fn ($query) => $query->where('school_year_id', $class->school_year_id)])
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->get()
+            ->map(function ($student) use ($scoresByProfile, $scoresByStudent, $class) {
+                $profile = $student->profileFor($class->school_year_id);
+                $score = null;
+                if ($profile) {
+                    $score = $scoresByProfile->get($profile->id);
+                }
+                if (! $score) {
+                    $score = $scoresByStudent->get($student->id);
+                }
 
-            // Provide a collection compatible with previous view expectations
-            $student->setRelation('assessmentScores', $score ? collect([$score]) : collect());
+                // Provide a collection compatible with previous view expectations
+                $student->setRelation('assessmentScores', $score ? collect([$score]) : collect());
 
-            return $student;
-        });
+                return $student;
+            });
 
         return view('teacher.assessments.edit', compact('class', 'assessment', 'students', 'scores'));
     }
@@ -321,12 +330,21 @@ class AssessmentController extends Controller
 
         $validated = $request->validated();
 
-        foreach ($request->scores as $studentId => $data) {
+        // Resolve every submitted student (and their profile for this school
+        // year) in two queries instead of two per row.
+        $scores = collect($request->scores ?? []);
+        $students = Student::query()
+            ->with(['profiles' => fn ($query) => $query->where('school_year_id', $assessment->school_year_id)])
+            ->whereIn('id', $scores->keys()->map(fn ($id) => (int) $id)->all())
+            ->get()
+            ->keyBy('id');
+
+        foreach ($scores as $studentId => $data) {
             $score = $data['score'] ?? null;
             $remarks = $data['remarks'] ?? null;
 
-            $student = Student::find($studentId);
-            $profile = $student ? $student->profileFor($assessment->school_year_id) : null;
+            $student = $students->get((int) $studentId);
+            $profile = $student?->profileFor((int) $assessment->school_year_id);
 
             // If both score and remarks are empty, delete any existing record (by student_id or student_profile_id)
             if (is_null($score) && is_null($remarks)) {

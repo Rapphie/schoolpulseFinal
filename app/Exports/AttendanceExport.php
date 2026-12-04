@@ -4,15 +4,22 @@ namespace App\Exports;
 
 use App\Models\Attendance;
 use Carbon\Carbon;
-use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class AttendanceExport implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStyles
+/**
+ * Attendance export.
+ *
+ * Uses FromQuery + chunked reading so large attendance tables are never
+ * hydrated in one go, and selects only the columns the sheet needs instead
+ * of `attendances.*` plus eager-loaded models.
+ */
+class AttendanceExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithHeadings, WithMapping, WithStyles
 {
     private ?int $schoolYearId;
 
@@ -30,18 +37,31 @@ class AttendanceExport implements FromCollection, ShouldAutoSize, WithHeadings, 
         $this->status = $status;
     }
 
-    public function collection(): Collection
+    public function query()
     {
         return Attendance::query()
-            ->with([
-                'student',
-                'subject',
-                'teacher.user',
-            ])
+            ->join('students', 'attendances.student_id', '=', 'students.id')
+            ->leftJoin('subjects', 'attendances.subject_id', '=', 'subjects.id')
+            ->leftJoin('teachers', 'attendances.teacher_id', '=', 'teachers.id')
+            ->leftJoin('users', 'teachers.user_id', '=', 'users.id')
             ->leftJoin('classes', 'attendances.class_id', '=', 'classes.id')
             ->leftJoin('sections', 'classes.section_id', '=', 'sections.id')
             ->leftJoin('grade_levels', 'sections.grade_level_id', '=', 'grade_levels.id')
-            ->select('attendances.*', 'sections.name as section_name', 'grade_levels.name as grade_name', 'grade_levels.level as grade_level')
+            ->select([
+                'attendances.date',
+                'attendances.status',
+                'attendances.time_in',
+                'attendances.quarter',
+                'students.lrn',
+                'students.first_name',
+                'students.last_name',
+                'subjects.name as subject_name',
+                'sections.name as section_name',
+                'grade_levels.name as grade_name',
+                'grade_levels.level as grade_level',
+                'users.first_name as teacher_first_name',
+                'users.last_name as teacher_last_name',
+            ])
             ->when($this->schoolYearId, function ($query) {
                 $query->where('attendances.school_year_id', $this->schoolYearId);
             })
@@ -57,7 +77,12 @@ class AttendanceExport implements FromCollection, ShouldAutoSize, WithHeadings, 
             ->orderByDesc('attendances.date')
             ->orderBy('grade_levels.level')
             ->orderBy('sections.name')
-            ->get();
+            ->orderBy('attendances.id');
+    }
+
+    public function chunkSize(): int
+    {
+        return 1000;
     }
 
     public function headings(): array
@@ -78,23 +103,22 @@ class AttendanceExport implements FromCollection, ShouldAutoSize, WithHeadings, 
 
     public function map($attendance): array
     {
-        $student = $attendance->student;
-        $subject = $attendance->subject;
-        $teacher = $attendance->teacher;
-
         $gradeLabel = $attendance->grade_name ?? ($attendance->grade_level ? 'Grade '.$attendance->grade_level : 'N/A');
+        $teacherName = $attendance->teacher_first_name
+            ? trim($attendance->teacher_first_name.' '.$attendance->teacher_last_name)
+            : 'N/A';
 
         return [
             $attendance->date ? Carbon::parse($attendance->date)->format('M d, Y') : 'N/A',
-            $student->lrn ?? 'N/A',
-            $student ? trim(($student->last_name ?? '').', '.($student->first_name ?? '')) : 'N/A',
+            $attendance->lrn ?? 'N/A',
+            trim(($attendance->last_name ?? '').', '.($attendance->first_name ?? '')),
             $gradeLabel,
             $attendance->section_name ?? 'N/A',
-            $subject->name ?? 'N/A',
+            $attendance->subject_name ?? 'N/A',
             ucfirst($attendance->status ?? 'N/A'),
             $attendance->time_in ? Carbon::parse($attendance->time_in)->format('g:i A') : 'N/A',
             $attendance->quarter ?? 'N/A',
-            $teacher ? optional($teacher->user)->full_name ?? 'N/A' : 'N/A',
+            $teacherName,
         ];
     }
 

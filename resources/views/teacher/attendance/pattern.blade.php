@@ -109,32 +109,14 @@
                                             <td>{{ $student->last_name }}, {{ $student->first_name }}</td>
                                             @foreach ($months as $month)
                                                 @php
-                                                    $presentCount = 0;
-                                                    $absentCount = 0;
-                                                    $lateCount = 0;
-                                                    $excusedCount = 0;
-                                                    $monthlyTotal = 0;
-
-                                                    if (
-                                                        isset($student->attendance_summary[$month]) &&
-                                                        $student->attendance_summary[$month]->count() > 0
-                                                    ) {
-                                                        $presentCount = $student->attendance_summary[$month]
-                                                            ->where('status', 'present')
-                                                            ->count();
-                                                        $absentCount = $student->attendance_summary[$month]
-                                                            ->where('status', 'absent')
-                                                            ->count();
-                                                        $lateCount = $student->attendance_summary[$month]
-                                                            ->where('status', 'late')
-                                                            ->count();
-                                                        $excusedCount = $student->attendance_summary[$month]
-                                                            ->where('status', 'excused')
-                                                            ->count();
-                                                        $monthlyTotal =
-                                                            $presentCount + $absentCount + $lateCount + $excusedCount;
-                                                        $grandTotal += $monthlyTotal;
-                                                    }
+                                                    $monthCounts = $student->attendance_summary[$month] ?? [];
+                                                    $presentCount = (int) ($monthCounts['present'] ?? 0);
+                                                    $absentCount = (int) ($monthCounts['absent'] ?? 0);
+                                                    $lateCount = (int) ($monthCounts['late'] ?? 0);
+                                                    $excusedCount = (int) ($monthCounts['excused'] ?? 0);
+                                                    $monthlyTotal =
+                                                        $presentCount + $absentCount + $lateCount + $excusedCount;
+                                                    $grandTotal += $monthlyTotal;
                                                 @endphp
                                                 <td class="text-center">{{ $presentCount > 0 ? $presentCount : '-' }}</td>
                                                 <td class="text-center">{{ $absentCount > 0 ? $absentCount : '-' }}</td>
@@ -171,5 +153,5 @@
         ];
     @endphp
     <script type="application/json" id="attendance-pattern-page-data">@json($pageData)</script>
-    @vite('resources/resources/js/pages/teacher/attendance-pattern.js')
+    @vite('resources/js/pages/teacher/attendance-pattern.js')
 @endpush

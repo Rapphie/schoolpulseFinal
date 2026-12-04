@@ -5,9 +5,41 @@ namespace App\Services\Attendance;
 use App\Models\SchoolYear;
 use App\Models\SchoolYearMonthDay;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class ReportCardAttendanceService
 {
+    /**
+     * Aggregate one student's attendance into per-month present/absent day
+     * counts on the database side.
+     *
+     * Report-card pages previously hydrated every attendance row for the
+     * student-year and counted the statuses in PHP; this returns the same
+     * shape from two SUM() aggregates per month instead.
+     *
+     * @return Collection<int, object{present_days: int, absent_days: int}>
+     */
+    public static function monthlyAttendanceCounts(int $studentId, int $schoolYearId): Collection
+    {
+        return DB::table('attendances')
+            ->selectRaw('MONTH(date) as month_number')
+            ->selectRaw("SUM(CASE WHEN status IN ('present', 'late', 'excused') THEN 1 ELSE 0 END) as present_days")
+            ->selectRaw("SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent_days")
+            ->where('student_id', $studentId)
+            ->where('school_year_id', $schoolYearId)
+            ->whereNotNull('date')
+            ->groupBy('month_number')
+            ->get()
+            ->mapWithKeys(function (object $row): array {
+                return [
+                    (int) $row->month_number => (object) [
+                        'present_days' => (int) $row->present_days,
+                        'absent_days' => (int) $row->absent_days,
+                    ],
+                ];
+            });
+    }
+
     /**
      * @return array<int, string>
      */

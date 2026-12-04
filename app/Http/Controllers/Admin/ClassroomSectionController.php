@@ -257,13 +257,12 @@ class ClassroomSectionController extends Controller
         $section->load('gradeLevel');
 
         $relations = [
-            'teacher.user',
+            'teacher',
             'schoolYear',
             'enrollments.student.guardian.user',
-            'enrollments.teacher.user',
             'enrollments.enrolledByUser',
             'schedules.subject',
-            'schedules.teacher.user',
+            'schedules.teacher',
         ];
 
         $classId = $request->query('class_id');
@@ -304,13 +303,33 @@ class ClassroomSectionController extends Controller
             ->distinct()
             ->orderBy('name')
             ->get();
+
         $teachers = Teacher::with('user')->orderBy('id')->get();
+        $teachersById = $teachers->keyBy('id');
+
+        // Reuse the already loaded teacher/user rows instead of letting each
+        // relation path (class, schedules) load the same teacher again.
+        $attachTeacherUsers = function (Classes $class) use ($teachersById): void {
+            if ($class->relationLoaded('teacher') && $class->teacher) {
+                $class->teacher->setRelation('user', $teachersById->get($class->teacher->id)?->user);
+            }
+
+            foreach ($class->schedules as $schedule) {
+                if ($schedule->relationLoaded('teacher') && $schedule->teacher) {
+                    $schedule->teacher->setRelation('user', $teachersById->get($schedule->teacher->id)?->user);
+                }
+            }
+        };
+
+        $attachTeacherUsers($class);
 
         // Section/Class History: get all classes for this section, sorted by school year (desc)
         $allClasses = Classes::where('section_id', $section->id)
-            ->with(['schoolYear', 'teacher.user', 'schedules', 'enrollments'])
+            ->with(['schoolYear', 'teacher', 'schedules', 'enrollments'])
             ->orderByDesc('school_year_id')
             ->get();
+
+        $allClasses->each($attachTeacherUsers);
 
         $sectionHistory = $allClasses->map(function ($c) {
             $adviser = $c->teacher && $c->teacher->user ? ($c->teacher->user->first_name.' '.$c->teacher->user->last_name) : 'N/A';
@@ -322,7 +341,7 @@ class ClassroomSectionController extends Controller
                 'adviser' => $adviser,
                 'capacity' => $c->capacity,
                 'enrolled' => $c->enrollments->count(),
-                'rooms' => $rooms ?: 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â',
+                'rooms' => $rooms ?: '—',
             ];
         });
 

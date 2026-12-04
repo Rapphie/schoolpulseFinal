@@ -240,5 +240,5 @@
         ];
     @endphp
     <script type="application/json" id="enrollees-detail-page-data">@json($pageData)</script>
-    @vite('resources/resources/js/pages/admin/enrollees-detail.js')
+    @vite('resources/js/pages/admin/enrollees-detail.js')
 @endpush

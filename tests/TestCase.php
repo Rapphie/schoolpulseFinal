@@ -26,6 +26,7 @@ abstract class TestCase extends BaseTestCase
         // school-year memo is static, so both must be reset between tests.
         $this->app->make('cache')->flush();
         SchoolYear::forgetRealActiveCache();
+        \App\Models\SchoolYearQuarter::forgetManuallyActiveCache();
         Student::resetStudentIdSequence();
 
         $this->seedReferenceData();

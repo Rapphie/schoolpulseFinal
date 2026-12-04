@@ -3,8 +3,9 @@
 namespace App\Exports;
 
 use App\Models\Enrollment;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
@@ -12,25 +13,35 @@ use Maatwebsite\Excel\Concerns\WithStyles;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class TeacherEnrolleesReport implements FromCollection, ShouldAutoSize, WithColumnFormatting, WithHeadings, WithMapping, WithStyles
+/**
+ * Enrollments recorded by one teacher, streamed in chunks.
+ */
+class TeacherEnrolleesReport implements FromQuery, ShouldAutoSize, WithChunkReading, WithColumnFormatting, WithHeadings, WithMapping, WithStyles
 {
-    protected $teacherId;
+    public function __construct(protected int $teacherId) {}
 
-    public function __construct(int $teacherId)
+    public function query()
     {
-        $this->teacherId = $teacherId;
+        return Enrollment::query()
+            ->join('students', 'enrollments.student_id', '=', 'students.id')
+            ->leftJoin('classes', 'enrollments.class_id', '=', 'classes.id')
+            ->leftJoin('sections', 'classes.section_id', '=', 'sections.id')
+            ->leftJoin('grade_levels', 'sections.grade_level_id', '=', 'grade_levels.id')
+            ->select([
+                'students.lrn',
+                'students.first_name',
+                'students.last_name',
+                'sections.name as section_name',
+                'grade_levels.name as grade_level_name',
+                'enrollments.created_at',
+            ])
+            ->where('enrollments.teacher_id', $this->teacherId)
+            ->orderBy('enrollments.id');
     }
 
-    /**
-     * Fetch all enrollments made by the specified teacher.
-     *
-     * @return \Illuminate\Support\Collection
-     */
-    public function collection()
+    public function chunkSize(): int
     {
-        return Enrollment::where('teacher_id', $this->teacherId)
-            ->with('student', 'class.section.gradeLevel') // Eager load relationships
-            ->get();
+        return 1000;
     }
 
     /**
@@ -55,11 +66,11 @@ class TeacherEnrolleesReport implements FromCollection, ShouldAutoSize, WithColu
     public function map($enrollment): array
     {
         return [
-            $enrollment->student->lrn ?? 'N/A',
-            $enrollment->student->first_name.' '.$enrollment->student->last_name,
-            optional($enrollment->class->section)->name ?? 'N/A',
-            optional($enrollment->class->section->gradeLevel)->name ?? 'N/A',
-            $enrollment->created_at->format('M d, Y'),
+            $enrollment->lrn ?? 'N/A',
+            trim((string) $enrollment->first_name.' '.(string) $enrollment->last_name),
+            $enrollment->section_name ?? 'N/A',
+            $enrollment->grade_level_name ?? 'N/A',
+            $enrollment->created_at ? \Carbon\Carbon::parse($enrollment->created_at)->format('M d, Y') : 'N/A',
         ];
     }
 
