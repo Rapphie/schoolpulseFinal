@@ -9,7 +9,6 @@
     <title>@yield('title', 'SchoolPulse')</title>
     @yield('head')
     @include('components.head')
-    @livewireStyles
 
     @stack('styles')
 </head>
@@ -75,12 +74,12 @@
     <script type="application/json" id="app-old-input">@json(session()->getOldInput() ?? [])</script>
     <script type="application/json" id="app-validation-errors">@json($errors->messages())</script>
 
-    <script src="{{ asset('js/jquery-3.7.1.min.js') }}"></script>
-    <script src="{{ asset('js/dataTables.min.js') }}"></script>
-    <script src="{{ asset('js/dataTables.bootstrap5.min.js') }}"></script>
-    <script src="{{ asset('js/feather.min.js') }}"></script>
+    {{-- Feather icons are used by the sidebar/topbar on every page, so this
+         stays global; it is deferred to keep it off the critical path. --}}
+    <script src="{{ asset('js/feather.min.js') }}" defer></script>
 
-    @livewireScripts
+    {{-- jQuery / DataTables are opt-in per page: see components/vendor-scripts. --}}
+    @stack('vendor-scripts')
 
     @stack('scripts')
 

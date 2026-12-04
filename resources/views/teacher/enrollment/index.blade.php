@@ -123,3 +123,6 @@
     <script type="application/json" id="enrollment-page-data">@json($pageData + ['oldWizardInput' => $oldWizardInput, 'wizardErrorHints' => $wizardErrorHints])</script>
     @vite('resources/js/pages/enrollment/index.js')
 @endpush
+
+
+<x-vendor-scripts datatables />

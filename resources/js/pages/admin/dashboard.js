@@ -1,3 +1,5 @@
+import Chart from '../../lib/chart';
+
 const pageData = JSON.parse(document.getElementById('dashboard-page-data')?.textContent || '{}');
 
 // Admin dashboard: school-year timeline, charts, and modal behaviour.
@@ -6,12 +8,6 @@ const pageData = JSON.parse(document.getElementById('dashboard-page-data')?.text
 // (#dashboard-page-data); no Blade expressions live in this module.
 
 document.addEventListener('DOMContentLoaded', function() {
-            // Check if Chart.js is loaded
-            if (typeof window.Chart === 'undefined') {
-                console.error('Chart.js is not loaded. Make sure "npm run dev" is running and app.js is loaded.');
-                return;
-            }
-            const Chart = window.Chart;
             const bootstrap = window.bootstrap;
             const schoolYearModeModalEl = document.getElementById('schoolYearModeModal');
             const schoolYearModeName = document.getElementById('schoolYearModeName');

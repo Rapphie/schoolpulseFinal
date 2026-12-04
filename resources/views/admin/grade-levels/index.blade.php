@@ -133,3 +133,6 @@
 @push('scripts')
     @vite('resources/js/pages/auto/admin-grade-levels-index.js')
 @endpush
+
+
+<x-vendor-scripts datatables />

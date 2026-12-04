@@ -613,3 +613,6 @@
     <script type="application/json" id="oral-participation-page-data">@json($pageData)</script>
     @vite('resources/js/pages/oral-participation/index.js')
 @endpush
+
+
+<x-vendor-scripts datatables />

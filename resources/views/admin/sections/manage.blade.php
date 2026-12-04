@@ -211,3 +211,6 @@
     <script type="application/json" id="section-manage-page-data">@json($sectionManagePageData)</script>
     @vite('resources/js/pages/admin/section-manage.js')
 @endpush
+
+
+<x-vendor-scripts datatables />

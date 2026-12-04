@@ -90,3 +90,6 @@
     <script type="application/json" id="dashboard-page-data">@json($dashboardPageData)</script>
     @vite('resources/js/pages/admin/dashboard.js')
 @endpush
+
+
+<x-vendor-scripts datatables />

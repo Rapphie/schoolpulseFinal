@@ -1,3 +1,5 @@
+import '../../lib/chart';
+
 const pageData = JSON.parse(document.getElementById('attendance-report-page-data')?.textContent || '{}');
 
 document.addEventListener('DOMContentLoaded', () => {

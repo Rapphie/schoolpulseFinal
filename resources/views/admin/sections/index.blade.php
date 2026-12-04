@@ -154,3 +154,6 @@
 @push('scripts')
     @vite('resources/js/pages/auto/admin-sections-index.js')
 @endpush
+
+
+<x-vendor-scripts datatables />

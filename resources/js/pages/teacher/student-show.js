@@ -1,3 +1,5 @@
+import '../../lib/chart';
+
 // Teacher student profile: section-history table and attendance trend chart.
 //
 // Page state is rendered by the Blade view as a JSON blob

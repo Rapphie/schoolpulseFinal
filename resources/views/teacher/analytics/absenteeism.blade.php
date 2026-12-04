@@ -460,3 +460,6 @@
     <script type="application/json" id="absenteeism-page-data">@json($absenteeismPageData)</script>
     @vite('resources/js/pages/analytics/absenteeism.js')
 @endpush
+
+
+<x-vendor-scripts datatables />

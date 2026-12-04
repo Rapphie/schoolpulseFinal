@@ -340,3 +340,6 @@
     <script type="application/json" id="student-show-page-data">@json($studentShowPageData)</script>
     @vite('resources/js/pages/teacher/student-show.js')
 @endpush
+
+
+<x-vendor-scripts datatables />

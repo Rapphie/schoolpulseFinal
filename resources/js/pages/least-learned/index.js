@@ -1,3 +1,5 @@
+import '../../lib/chart';
+
 const pageData = JSON.parse(document.getElementById('least-learned-page-data')?.textContent || '{}');
 
 document.addEventListener('DOMContentLoaded', function() {

@@ -1,3 +1,5 @@
+import '../../lib/chart';
+
 // Admin cumulative report: summary cards, charts, and filtered refresh.
 //
 // Page state is rendered by the Blade view as a JSON blob

@@ -521,3 +521,6 @@
     <script type="application/json" id="assessments-page-data">@json($assessmentsPageData)</script>
     @vite('resources/js/pages/assessments/index.js')
 @endpush
+
+
+<x-vendor-scripts datatables />

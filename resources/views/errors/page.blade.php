@@ -47,7 +47,10 @@
         </div>
     </div>
     <script>
-        feather.replace()
+        // This page does not extend the base layout, so Feather is not loaded.
+        if (typeof feather !== 'undefined') {
+            feather.replace();
+        }
     </script>
 </body>
 

@@ -46,6 +46,105 @@ class ViewAssetsTest extends TestCase
     }
 
     /**
+     * jQuery and DataTables are opt-in per page. If a view loads a page module
+     * that uses `$(...)` or `.DataTable(...)`, that view MUST pull the vendor
+     * scripts in — otherwise the page renders and then dies on first use.
+     *
+     * The base layout must stay clean, otherwise the whole de-globalisation is
+     * silently undone.
+     */
+    public function test_views_using_jquery_declare_vendor_scripts(): void
+    {
+        $offenders = [];
+
+        foreach (File::allFiles(resource_path('views')) as $file) {
+            if (! str_ends_with($file->getFilename(), '.blade.php')) {
+                continue;
+            }
+
+            $contents = (string) file_get_contents($file->getPathname());
+
+            preg_match_all('/@vite\(\s*[\'"](resources\/js\/[^\'"]+)[\'"]\s*\)/', $contents, $matches);
+
+            $needsVendor = false;
+
+            foreach ($matches[1] as $entry) {
+                $module = base_path($entry);
+
+                if (! File::exists($module)) {
+                    continue;
+                }
+
+                $js = (string) file_get_contents($module);
+
+                // Ignore the guarded `installJqueryCsrfRecovery` in layout code;
+                // page modules are the ones that hard-require jQuery.
+                if (str_contains($js, '$(') || str_contains($js, '.DataTable(')) {
+                    $needsVendor = true;
+
+                    break;
+                }
+            }
+
+            if ($needsVendor && ! str_contains($contents, 'x-vendor-scripts')) {
+                $offenders[] = str_replace(resource_path('views').DIRECTORY_SEPARATOR, '', $file->getPathname());
+            }
+        }
+
+        $this->assertSame(
+            [],
+            $offenders,
+            'Views whose page module uses jQuery must include <x-vendor-scripts>: '.implode(', ', $offenders)
+        );
+
+        $base = (string) file_get_contents(resource_path('views/base.blade.php'));
+
+        $this->assertStringNotContainsString('jquery-3.7.1', $base, 'jQuery must not be loaded globally.');
+        $this->assertStringNotContainsString('dataTables.min.js', $base, 'DataTables must not be loaded globally.');
+    }
+
+    /**
+     * Livewire is opt-in per page. Only views that render a Livewire component
+     * may pull the runtime in, and they must do it through the shared
+     * `components.livewire-assets` partial so styles and scripts stay paired.
+     *
+     * The reverse contract matters just as much: the base layout must not
+     * reference the directives, otherwise every page pays ~149 KB for a
+     * runtime it never uses.
+     */
+    public function test_livewire_views_declare_livewire_assets(): void
+    {
+        $offenders = [];
+
+        foreach (File::allFiles(resource_path('views')) as $file) {
+            if (! str_ends_with($file->getFilename(), '.blade.php')) {
+                continue;
+            }
+
+            $contents = (string) file_get_contents($file->getPathname());
+
+            if (! preg_match('/@livewire\s*\(/', $contents)) {
+                continue;
+            }
+
+            if (! str_contains($contents, 'components.livewire-assets')) {
+                $offenders[] = str_replace(resource_path('views').DIRECTORY_SEPARATOR, '', $file->getPathname());
+            }
+        }
+
+        $this->assertSame(
+            [],
+            $offenders,
+            'Views rendering Livewire components must @include components.livewire-assets: '.implode(', ', $offenders)
+        );
+
+        $base = (string) file_get_contents(resource_path('views/base.blade.php'));
+
+        $this->assertStringNotContainsString('@livewireScripts', $base, 'The base layout must not load Livewire scripts globally.');
+        $this->assertStringNotContainsString('@livewireStyles', $base, 'The base layout must not load Livewire styles globally.');
+    }
+
+    /**
      * Export links must be wired to the async export handler, otherwise the
      * browser would issue a plain GET to a POST-only route.
      */

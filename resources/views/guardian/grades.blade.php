@@ -1,5 +1,7 @@
 @extends('base')
 
+@include('components.livewire-assets')
+
 @section('title', 'Guardian Grades')
 
 @section('content')

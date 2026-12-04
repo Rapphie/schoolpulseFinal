@@ -135,3 +135,6 @@
 @push('scripts')
     @vite('resources/js/pages/teacher/assessments-list.js')
 @endpush
+
+
+<x-vendor-scripts datatables />

@@ -51,3 +51,6 @@
 @push('scripts')
     @vite('resources/js/pages/auto/teacher-grades-index.js')
 @endpush
+
+
+<x-vendor-scripts datatables />

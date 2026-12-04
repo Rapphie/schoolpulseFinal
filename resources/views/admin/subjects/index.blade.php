@@ -275,3 +275,6 @@
     <script type="application/json" id="subjects-index-page-data">@json($subjectsIndexPageData)</script>
     @vite('resources/js/pages/admin/subjects-index.js')
 @endpush
+
+
+<x-vendor-scripts jquery />

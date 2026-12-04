@@ -47,6 +47,17 @@ class GuardianDashboardTest extends TestCase
         $this->seedEnvironment();
     }
 
+    public function test_guardian_pages_load_the_livewire_runtime(): void
+    {
+        // Livewire is opt-in per page: guardian views include
+        // components.livewire-assets, so the runtime must be present here even
+        // though the base layout no longer loads it globally.
+        $this->actingAs($this->guardianUser)
+            ->get(route('guardian.dashboard'))
+            ->assertStatus(200)
+            ->assertSee('/livewire/livewire.js', false);
+    }
+
     public function test_guardian_with_no_students_sees_no_linked_students_message(): void
     {
         $this->actingAs($this->guardianUser)

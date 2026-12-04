@@ -1,3 +1,5 @@
+import '../../lib/chart';
+
 // Admin least-learned report: mastery-rate chart.
 //
 // Page state is rendered by the Blade view as a JSON blob

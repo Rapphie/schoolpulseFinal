@@ -110,3 +110,6 @@
 @push('scripts')
     @vite('resources/js/pages/auto/admin-sections-edit.js')
 @endpush
+
+
+<x-vendor-scripts jquery />
