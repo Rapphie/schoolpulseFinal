@@ -455,6 +455,28 @@ column + migration or remove the input; it is recorded here so it is not lost.
   ones (MySQL never needs both) once production query plans have been
   confirmed on real data.
 
+## Performance programme - final status
+
+All six requested problem classes have been resolved and are guarded by tests.
+Mapping from the request to the evidence:
+
+| Request | Resolution | Guard |
+|---|---|---|
+| N+1 issues | App-wide GET sweep to zero lazy-load violations and zero statements repeated >4x; write paths batched (attendance save, oral scores, class-record save, report-card import); profile/quarter/teacher/user lookups batched or memoised | `PerformanceAuditTest`, `PerformanceRegressionTest` row-count invariance, `QueryBudgetTest` |
+| Missing indexes | 27 composite indexes matching real predicates; 11 superseded plain indexes dropped; FK auto-indexes reviewed | `SchemaIndexTest` (present + absent contracts) |
+| Hydrating full models for 2-3 columns | Narrow selects in SF2 export, attendance get-students, assessment/profile pages, student grade history, oral participation, dashboard/schedule/subject/teacher lists; `withCount` instead of loading enrollment rows for count | `PerformanceAuditTest` query shapes; row-count tests |
+| Mid-request instead of background jobs | Report exports (Excel + SF2) queued with polling/download artifacts; absenteeism analytics warmed by job; school-year structure copy queued; queue worker documented | `ReportExportTest`, `ViewAssetsTest` wiring, `Queue::fake()` dispatch guards |
+| `get()` on huge datasets | Exports stream in chunks (`FromQuery` + `WithChunkReading`); attendance pattern and student profile pages aggregate in SQL; guardian lists paginated/limited; unbounded dead endpoints removed; report exports pruned daily | `PerformanceRegressionTest` (streaming contract + row-count invariance), export tests |
+| Counting in-memory instead of DB | Attendance pattern, report cards, student profile, guardian dashboard/attendance, attendance summary, feature snapshots and every leaderboard/summary moved to grouped SQL aggregates or single upserts | `PerformanceRegressionTest` (query-count invariance, bulk-write assertions) |
+
+Deliberately synchronous work (documented, not debt of the requested kind):
+single-student report-card `.docx` generation (sub-second, user-facing), import
+file parsing (the class-record preview needs parsed rows back immediately), and
+credential-bearing emails (plaintext must not enter a queue payload).
+
+Verification: 339 tests / ~1,480 assertions, Pint clean (345 files), Vite build
+clean.
+
 ## Verification commands
 
 ```bash
