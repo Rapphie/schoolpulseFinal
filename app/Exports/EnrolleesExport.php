@@ -76,7 +76,7 @@ class EnrolleesExport implements FromQuery, ShouldAutoSize, WithChunkReading, Wi
             ->when($this->classId, function ($query) {
                 $query->where('enrollments.class_id', $this->classId);
             })
-            ->when($this->gradeLevel, function ($query) {
+            ->when($this->gradeLevel !== null && $this->gradeLevel !== '', function ($query) {
                 $query->where('grade_levels.level', $this->gradeLevel);
             })
             ->when($this->schoolYearId, function ($query) {

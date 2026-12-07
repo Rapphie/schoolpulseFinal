@@ -6,6 +6,7 @@ use App\Models\Assessment;
 use App\Models\Classes;
 use App\Models\Grade;
 use App\Services\GradeService;
+use App\Support\Quarters;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -66,6 +67,8 @@ class RecalculateQuarterGradesJob implements ShouldQueue
             $students = $students->whereIn('id', $this->studentIds);
         }
 
+        $quarterInt = Quarters::tryFromValue((string) $this->quarter);
+
         if ($assessments->isEmpty()) {
             // If no assessments exist, set grades to 0 for enrolled students.
             $gradesToUpsert = [];
@@ -75,6 +78,7 @@ class RecalculateQuarterGradesJob implements ShouldQueue
                     'student_id' => $student->id,
                     'subject_id' => $this->subjectId,
                     'quarter' => (string) $this->quarter,
+                    'quarter_int' => $quarterInt,
                     'teacher_id' => $this->teacherId,
                     'school_year_id' => $this->schoolYearId,
                     'grade' => 0.0,
@@ -88,7 +92,7 @@ class RecalculateQuarterGradesJob implements ShouldQueue
                 Grade::upsert(
                     $gradesToUpsert,
                     ['student_id', 'subject_id', 'quarter', 'school_year_id', 'teacher_id'], // unique columns
-                    ['grade', 'student_profile_id', 'updated_at'] // update columns
+                    ['grade', 'student_profile_id', 'quarter_int', 'updated_at'] // update columns
                 );
             }
 
@@ -150,6 +154,7 @@ class RecalculateQuarterGradesJob implements ShouldQueue
                 'student_id' => $student->id,
                 'subject_id' => $this->subjectId,
                 'quarter' => (string) $this->quarter,
+                'quarter_int' => $quarterInt,
                 'teacher_id' => $this->teacherId,
                 'school_year_id' => $this->schoolYearId,
                 'grade' => $transmutedGrade,
@@ -163,7 +168,7 @@ class RecalculateQuarterGradesJob implements ShouldQueue
             Grade::upsert(
                 $gradesToUpsert,
                 ['student_id', 'subject_id', 'quarter', 'school_year_id', 'teacher_id'], // Unique key constraint
-                ['grade', 'student_profile_id', 'updated_at']
+                ['grade', 'student_profile_id', 'quarter_int', 'updated_at']
             );
         }
     }

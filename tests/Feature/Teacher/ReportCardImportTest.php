@@ -119,6 +119,7 @@ class ReportCardImportTest extends TestCase
                 'teacher_id' => $this->teacher->id,
                 'school_year_id' => $this->schoolYear->id,
                 'quarter' => $quarter,
+                'quarter_int' => (int) $quarter,
                 'grade' => $grade,
             ]);
         }
@@ -132,11 +133,15 @@ class ReportCardImportTest extends TestCase
             'report_card_file' => $this->makeReportCardWorkbook(),
         ]);
 
+        // Simulate a legacy row whose quarter_int was NULL before re-import.
+        Grade::query()->update(['quarter_int' => null]);
+
         $this->actingAs($this->teacherUser)->post(route('teacher.report-card.upload'), [
             'report_card_file' => $this->makeReportCardWorkbook(),
         ]);
 
         $this->assertSame(8, Grade::query()->count());
+        $this->assertSame(0, Grade::query()->whereNull('quarter_int')->count());
     }
 
     private function makeReportCardWorkbook(): UploadedFile

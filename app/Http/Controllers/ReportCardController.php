@@ -12,6 +12,7 @@ use App\Models\Student;
 use App\Models\StudentProfile;
 use App\Models\Subject;
 use App\Models\Teacher;
+use App\Support\Quarters;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
@@ -197,13 +198,15 @@ class ReportCardController extends Controller
                         continue;
                     }
 
+                    $quarterString = (string) $quarter;
                     $gradeRows[] = [
                         'student_id' => $studentId,
                         'student_profile_id' => $profileIdByStudentId[$studentId] ?? null,
                         'subject_id' => $subject->id,
                         'teacher_id' => $teacher->id,
                         'school_year_id' => $schoolYear->id,
-                        'quarter' => (string) $quarter,
+                        'quarter' => $quarterString,
+                        'quarter_int' => Quarters::tryFromValue($quarterString),
                         'grade' => (float) $gradeValue,
                         'created_at' => $now,
                         'updated_at' => $now,
@@ -215,7 +218,7 @@ class ReportCardController extends Controller
                 DB::table('grades')->upsert(
                     $gradeRows,
                     ['student_id', 'subject_id', 'quarter', 'teacher_id', 'school_year_id'],
-                    ['student_profile_id', 'grade', 'updated_at']
+                    ['student_profile_id', 'quarter_int', 'grade', 'updated_at']
                 );
             }
 
