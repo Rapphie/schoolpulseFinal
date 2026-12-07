@@ -29,6 +29,8 @@ class ReportExportTest extends TestCase
 
     private SchoolYear $schoolYear;
 
+    private GradeLevel $gradeLevel;
+
     private Classes $class;
 
     private Student $student;
@@ -47,8 +49,8 @@ class ReportExportTest extends TestCase
             'is_active' => false,
         ]);
 
-        $gradeLevel = GradeLevel::create(['name' => 'Export Grade '.Str::random(4), 'level' => 4]);
-        $section = Section::create(['name' => 'Export Section '.Str::random(4), 'grade_level_id' => $gradeLevel->id]);
+        $this->gradeLevel = GradeLevel::create(['name' => 'Export Grade '.Str::random(4), 'level' => 4]);
+        $section = Section::create(['name' => 'Export Section '.Str::random(4), 'grade_level_id' => $this->gradeLevel->id]);
 
         $teacherUser = User::factory()->create(['role_id' => 2]);
         $teacher = Teacher::create([
@@ -78,7 +80,7 @@ class ReportExportTest extends TestCase
         $profile = StudentProfile::create([
             'student_id' => $this->student->id,
             'school_year_id' => $this->schoolYear->id,
-            'grade_level_id' => $gradeLevel->id,
+            'grade_level_id' => $this->gradeLevel->id,
             'status' => StudentProfile::STATUS_ENROLLED,
         ]);
 
@@ -146,6 +148,106 @@ class ReportExportTest extends TestCase
 
         $contents = implode("\n", $values);
         $this->assertStringContainsString('Export Learner', $contents);
+    }
+
+    public function test_cumulative_csv_export_filters_by_school_year_grade_level_and_class(): void
+    {
+        $siblingSection = Section::create([
+            'name' => 'Sibling Section '.Str::random(4),
+            'grade_level_id' => $this->gradeLevel->id,
+        ]);
+        $siblingClass = Classes::create([
+            'section_id' => $siblingSection->id,
+            'school_year_id' => $this->schoolYear->id,
+            'teacher_id' => $this->class->teacher_id,
+            'capacity' => 40,
+        ]);
+        $siblingStudent = Student::create([
+            'student_id' => 'EXP-'.Str::random(6),
+            'first_name' => 'Sibling',
+            'last_name' => 'Classmate',
+            'gender' => 'male',
+            'birthdate' => '2014-02-01',
+        ]);
+        $siblingProfile = StudentProfile::create([
+            'student_id' => $siblingStudent->id,
+            'school_year_id' => $this->schoolYear->id,
+            'grade_level_id' => $this->gradeLevel->id,
+            'status' => StudentProfile::STATUS_ENROLLED,
+        ]);
+        Enrollment::create([
+            'student_id' => $siblingStudent->id,
+            'class_id' => $siblingClass->id,
+            'school_year_id' => $this->schoolYear->id,
+            'student_profile_id' => $siblingProfile->id,
+            'enrollment_date' => '2098-06-01',
+            'status' => 'enrolled',
+        ]);
+
+        $otherSchoolYear = SchoolYear::create([
+            'name' => '2099-2100-'.Str::random(4),
+            'start_date' => '2099-06-01',
+            'end_date' => '2100-03-31',
+            'is_active' => false,
+        ]);
+        $otherGradeLevel = GradeLevel::create(['name' => 'Other Grade '.Str::random(4), 'level' => 5]);
+        $otherSection = Section::create([
+            'name' => 'Other Section '.Str::random(4),
+            'grade_level_id' => $otherGradeLevel->id,
+        ]);
+        $otherClass = Classes::create([
+            'section_id' => $otherSection->id,
+            'school_year_id' => $otherSchoolYear->id,
+            'teacher_id' => $this->class->teacher_id,
+            'capacity' => 40,
+        ]);
+        $otherStudent = Student::create([
+            'student_id' => 'EXP-'.Str::random(6),
+            'first_name' => 'OtherYear',
+            'last_name' => 'Learner',
+            'gender' => 'male',
+            'birthdate' => '2013-03-01',
+        ]);
+        $otherProfile = StudentProfile::create([
+            'student_id' => $otherStudent->id,
+            'school_year_id' => $otherSchoolYear->id,
+            'grade_level_id' => $otherGradeLevel->id,
+            'status' => StudentProfile::STATUS_ENROLLED,
+        ]);
+        Enrollment::create([
+            'student_id' => $otherStudent->id,
+            'class_id' => $otherClass->id,
+            'school_year_id' => $otherSchoolYear->id,
+            'student_profile_id' => $otherProfile->id,
+            'enrollment_date' => '2099-06-01',
+            'status' => 'enrolled',
+        ]);
+
+        $response = $this->actingAs($this->admin)->post(
+            route('admin.reports.export.cumulative', [
+                'format' => 'csv',
+                'school_year_id' => $this->schoolYear->id,
+                'grade_level_id' => $this->gradeLevel->id,
+                'class_id' => $this->class->id,
+            ]),
+            [],
+            ['Accept' => 'application/json']
+        );
+
+        $response->assertStatus(202);
+        $queuedExport = $response->json('export');
+        $this->assertSame(
+            ReportExport::STATUS_COMPLETED,
+            $queuedExport['status'] ?? null,
+            (string) ($queuedExport['error'] ?? '')
+        );
+
+        $export = ReportExport::findOrFail($queuedExport['id']);
+        $csv = (string) Storage::disk($export->disk)->get($export->file_path);
+
+        $this->assertStringContainsString('Export Learner', $csv);
+        $this->assertStringNotContainsString('Sibling Classmate', $csv);
+        $this->assertStringNotContainsString('OtherYear Learner', $csv);
     }
 
     public function test_users_cannot_poll_or_download_another_users_export(): void
