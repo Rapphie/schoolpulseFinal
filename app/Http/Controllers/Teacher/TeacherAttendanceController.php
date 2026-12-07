@@ -18,6 +18,7 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Services\QuarterLockService;
+use App\Support\Quarters;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -335,7 +336,8 @@ class TeacherAttendanceController extends Controller
                 );
             }
 
-            $quarterNumber = (int) filter_var($request->input('quarter'), FILTER_SANITIZE_NUMBER_INT);
+            $quarterInt = Quarters::tryFromValue((string) $validated['quarter']);
+            $quarterNumber = $quarterInt ?? (int) filter_var($request->input('quarter'), FILTER_SANITIZE_NUMBER_INT);
 
             if ($this->quarterLockService->isLocked((int) $activeSchoolYear->id, $quarterNumber)) {
                 return response()->json([
@@ -413,6 +415,7 @@ class TeacherAttendanceController extends Controller
                         'class_id' => $class->id,
                         'date' => $validated['date'],
                         'quarter' => $validated['quarter'],
+                        'quarter_int' => $quarterInt,
                         'school_year_id' => $activeSchoolYear->id,
                         'status' => $status,
                         'teacher_id' => $teacherId,
@@ -433,7 +436,7 @@ class TeacherAttendanceController extends Controller
                 Attendance::upsert(
                     $attendanceRows,
                     ['student_id', 'subject_id', 'date', 'school_year_id'],
-                    ['class_id', 'quarter', 'status', 'teacher_id', 'student_profile_id', 'updated_at']
+                    ['class_id', 'quarter', 'quarter_int', 'status', 'teacher_id', 'student_profile_id', 'updated_at']
                 );
             }
 

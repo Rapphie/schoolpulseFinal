@@ -7,6 +7,7 @@ use App\Exports\CumulativeExport;
 use App\Exports\EnrolleesExport;
 use App\Exports\GradesExport;
 use App\Jobs\GenerateReportExportJob;
+use App\Models\GradeLevel;
 use App\Models\ReportExport;
 use App\Services\Attendance\Sf2WorkbookExportService;
 use Illuminate\Support\Facades\Log;
@@ -144,10 +145,10 @@ class ReportExportService
         $stored = match ($export->type) {
             ReportExport::TYPE_ENROLLEES => Excel::store(
                 new EnrolleesExport(
-                    $parameters['class_id'] ?? null,
-                    $parameters['grade'] ?? null,
-                    $parameters['school_year_id'] ?? null,
-                    $parameters['enrolled_by_user_id'] ?? null
+                    $this->nullableInt($parameters['class_id'] ?? null),
+                    $this->nullableInt($parameters['grade'] ?? null),
+                    $this->nullableInt($parameters['school_year_id'] ?? null),
+                    $this->nullableInt($parameters['enrolled_by_user_id'] ?? null)
                 ),
                 $relativePath,
                 $export->disk,
@@ -179,8 +180,9 @@ class ReportExportService
                 // CSV cannot hold multiple sheets: export the enrollee sheet.
                 ? Excel::store(
                     new EnrolleesExport(
-                        $parameters['school_year_id'] ?? null,
-                        $parameters['grade_level_id'] ?? null
+                        $this->nullableInt($parameters['class_id'] ?? null),
+                        $this->resolveGradeLevelNumber($parameters['grade_level_id'] ?? null),
+                        $this->nullableInt($parameters['school_year_id'] ?? null)
                     ),
                     $relativePath,
                     $export->disk,
@@ -209,6 +211,30 @@ class ReportExportService
         if ($stored === false) {
             throw new \RuntimeException('The spreadsheet writer did not report success.');
         }
+    }
+
+    private function resolveGradeLevelNumber(mixed $gradeLevelId): ?int
+    {
+        $resolvedId = $this->nullableInt($gradeLevelId);
+
+        if ($resolvedId === null) {
+            return null;
+        }
+
+        $level = GradeLevel::query()
+            ->whereKey($resolvedId)
+            ->value('level');
+
+        return $level !== null ? (int) $level : -1;
+    }
+
+    private function nullableInt(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return (int) $value;
     }
 
     /**

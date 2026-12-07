@@ -329,6 +329,7 @@ class PerformanceRegressionTest extends TestCase
 
         $this->assertLessThanOrEqual(2, count($writeQueries), 'Attendance save issued '.count($writeQueries).' attendance write statements for 10 students.');
         $this->assertSame(10, \App\Models\Attendance::query()->count());
+        $this->assertSame(10, \App\Models\Attendance::query()->where('quarter_int', 1)->count());
     }
 
     public function test_oral_participation_save_uses_a_bulk_write_instead_of_one_write_per_row(): void
