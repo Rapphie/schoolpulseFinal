@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts datatables />
+
 @section('title', 'Absenteeism Analytics')
 @section('head')
     @vite('resources/css/pages/absenteeism.css')
@@ -8,50 +10,6 @@
     @include('teacher.analytics.partials/head-info')
     <!-- ML Feature Tables Section -->
     @if (isset($featureTables) && $featureTables)
-        @php
-            $honorsSummary ?? [];
-            $recognitionTop5 ?? [];
-            $interventionQueue ?? [];
-            $decliningTrendRows ?? [];
-            $riskCalibrationMeta ?? [];
-            $showHonors = (bool) ($canViewHonors ?? false);
-            $calibrationNote =
-                $riskCalibrationMeta['note'] ??
-                'MTSS Tier labels and forecasted attendance derived from regression model with dynamic data-driven thresholds.';
-            $currentRiskRows = $featureTables['table1']['data'] ?? [];
-            $highRiskCount = 0;
-            $mediumRiskCount = 0;
-            $lowRiskCount = 0;
-            $mendedInRiskCount = 0;
-
-            foreach ($currentRiskRows as $riskRow) {
-                $label = (string) ($riskRow['Risk_Label'] ?? 'low');
-                $labelLower = strtolower($label);
-                $sid = $riskRow['Student_ID'] ?? null;
-                $intvInfo = $sid ? ($interventionStatusMap[$sid] ?? null) : null;
-                $isMended = ($intvInfo && $intvInfo['status'] === 'mended');
-
-                if ($isMended) {
-                    $mendedInRiskCount++;
-                    continue;
-                }
-
-                if (str_contains($labelLower, 'high') || str_contains($label, 'Tier 3')) {
-                    $highRiskCount++;
-                } elseif (
-                    str_contains($labelLower, 'medium') ||
-                    str_contains($label, 'Tier 2') ||
-                    $labelLower === 'mid'
-                ) {
-                    $mediumRiskCount++;
-                } else {
-                    $lowRiskCount++;
-                }
-            }
-
-            $trackedStudentsCount = count($currentRiskRows) - $mendedInRiskCount;
-        @endphp
-
         <div class="row g-3 mb-4">
             <div class="col-sm-6 col-lg-3">
                 <div class="card shadow-sm summary-card h-100">
@@ -99,10 +57,6 @@
             </div>
         </div>
 
-        @php
-            $t1Meta = $mtssMeta['table1'] ?? null;
-            $t3Meta = $mtssMeta['table3'] ?? null;
-        @endphp
         @if ($t1Meta || $t3Meta)
             <div class="row mb-4">
                 <div class="col-12">
@@ -391,24 +345,6 @@
     @else
         <div class="row mt-4">
             <div class="col-12">
-                @php
-                    $fallbackTitle = 'Data Unavailable:';
-                    $fallbackMessage =
-                        'Unable to load student risk data. Please ensure the prediction service is running.';
-
-                    if (! empty($analyticsPending ?? false)) {
-                        $fallbackTitle = 'Preparing analytics…';
-                        $fallbackMessage =
-                            'The analytics snapshot is being generated in the background. This page refreshes automatically when it is ready.';
-                    } elseif (($analyticsScopeMode ?? null) === 'none') {
-                        $fallbackTitle = 'No Analytics Available:';
-                        $fallbackMessage =
-                            $analyticsAccessNotice ??
-                            'No advisory class handled and no scheduled subjects handled for the current school year.';
-                    } elseif (!empty($analyticsServiceWarning)) {
-                        $fallbackMessage = $analyticsServiceWarning;
-                    }
-                @endphp
                 <div class="border rounded p-3">
                     <strong>{{ $fallbackTitle }}</strong> {{ $fallbackMessage }}
                 </div>
@@ -448,18 +384,6 @@
 @endsection
 
 @push('scripts')
-    @php
-        $absenteeismPageData = [
-            'classesEndpoint' => route('analytics.classes-by-grade'),
-            'flagUrl' => route('teacher.analytics.intervention.flag'),
-            'mendUrl' => route('teacher.analytics.intervention.mend', ':id'),
-            'reopenUrl' => route('teacher.analytics.intervention.reopen', ':id'),
-            'analyticsPending' => (bool) ($analyticsPending ?? false),
-        ];
-    @endphp
     <script type="application/json" id="absenteeism-page-data">@json($absenteeismPageData)</script>
     @vite('resources/js/pages/analytics/absenteeism.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

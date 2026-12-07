@@ -23,6 +23,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
 
 class EnrollmentController extends Controller
@@ -248,6 +249,8 @@ class EnrollmentController extends Controller
             ])->values();
         }
 
+        $wizardErrors = $request->session()->get('errors') ?? new ViewErrorBag;
+
         return view('teacher.enrollment.index', [
             'classes' => $classes,
             'students' => $studentsToEnroll,
@@ -268,6 +271,15 @@ class EnrollmentController extends Controller
             'guardianSearchRoute' => $this->getEnrollmentRouteName('guardianSearch'),
             'isEnrollmentReadOnly' => $isEnrollmentReadOnly,
             'enrollmentOwnerLabel' => 'My Enrollments',
+            // Wizard state restored after a failed submission.
+            'oldWizardInput' => $this->enrollmentPageData->oldWizardInput($request->old()),
+            'wizardErrorHints' => $this->enrollmentPageData->wizardErrorHints($wizardErrors),
+            // Aggregate strip above the wizard.
+            'quickStats' => $this->enrollmentPageData->quickStats(
+                $studentsToEnroll,
+                $classes,
+                $teacherEnrollments,
+            ),
             // Payload consumed by resources/js/pages/enrollment/index.js.
             'pageData' => [
                 'allStudents' => $this->enrollmentPageData->studentsPayload(

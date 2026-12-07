@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts datatables />
+
 @section('title', 'Class')
 
 @section('content')
@@ -154,6 +156,3 @@
 @push('scripts')
     @vite('resources/js/pages/auto/admin-sections-index.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

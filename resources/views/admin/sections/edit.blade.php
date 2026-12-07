@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts jquery />
+
 @section('title', 'Edit Section: ' . $section->name)
 
 @section('header')
@@ -110,6 +112,3 @@
 @push('scripts')
     @vite('resources/js/pages/auto/admin-sections-edit.js')
 @endpush
-
-
-<x-vendor-scripts jquery />

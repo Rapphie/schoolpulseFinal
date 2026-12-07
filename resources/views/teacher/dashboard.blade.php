@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts jquery />
+
 @section('title', 'Teacher Dashboard')
 
 @section('content')
@@ -340,6 +342,3 @@
     <script type="application/json" id="teacher-dashboard-page-data">@json($pageData)</script>
     @vite('resources/js/pages/teacher/dashboard.js')
 @endpush
-
-
-<x-vendor-scripts jquery />

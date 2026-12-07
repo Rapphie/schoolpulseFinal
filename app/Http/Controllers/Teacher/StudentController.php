@@ -13,6 +13,7 @@ use App\Models\Setting;
 use App\Models\Student;
 use App\Models\StudentProfile;
 use App\Services\StudentEnrollmentService;
+use App\Services\StudentProfileService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,8 @@ use Illuminate\Validation\ValidationException;
 class StudentController extends Controller
 {
     public function __construct(
-        private StudentEnrollmentService $studentEnrollment
+        private StudentEnrollmentService $studentEnrollment,
+        private StudentProfileService $studentProfiles,
     ) {}
 
     /**
@@ -360,6 +362,8 @@ class StudentController extends Controller
             'isAdviser' => $isAdviser,
             'sectionHistory' => $sectionHistory,
             'studentClass' => $studentClass,
+            // Rows rendered by teacher/students/show/grades-history.blade.php.
+            'gradesHistory' => $this->studentProfiles->gradesHistory($student, $attendanceByYear),
         ]);
     }
 

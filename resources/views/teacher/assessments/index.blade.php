@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts datatables />
+
 @section('title', 'Grade Management - ' . $class->section->name)
 
 @section('head')
@@ -42,11 +44,6 @@
             </div>
         </div>
     </div>
-
-    @php
-        $initialQuarterLocked = (bool) ($quarterLocks[1]['is_locked'] ?? false);
-        $areAllQuartersLocked = collect($quarterLocks)->every(fn($lock) => (bool) ($lock['is_locked'] ?? false));
-    @endphp
 
     @if ($studentsData->isEmpty())
         <div class="alert alert-info">
@@ -142,35 +139,6 @@
                     </div>
                 </div>
 
-                @php
-                    $maleStudents = $studentsData->filter(
-                        fn($studentData) => strtolower((string) ($studentData['student']->gender ?? '')) === 'male',
-                    );
-                    $femaleStudents = $studentsData->filter(
-                        fn($studentData) => strtolower((string) ($studentData['student']->gender ?? '')) === 'female',
-                    );
-                    $unspecifiedStudents = $studentsData->filter(
-                        fn($studentData) => !in_array(
-                            strtolower((string) ($studentData['student']->gender ?? '')),
-                            ['male', 'female'],
-                            true,
-                        ),
-                    );
-                    $studentsGroupedByGender = collect([
-                        'male' => $maleStudents,
-                        'female' => $femaleStudents,
-                    ]);
-
-                    if ($unspecifiedStudents->isNotEmpty()) {
-                        $studentsGroupedByGender->put('unspecified', $unspecifiedStudents);
-                    }
-
-                    $genderGroupLabels = [
-                        'male' => 'MALE',
-                        'female' => 'FEMALE',
-                        'unspecified' => 'UNSPECIFIED',
-                    ];
-                @endphp
                 <div class="tab-content" id="quarterTabContent">
                     @for ($quarter = 1; $quarter <= 4; $quarter++)
                         @php
@@ -500,27 +468,6 @@
 @endsection
 
 @push('scripts')
-    @php
-        $assessmentsPageData = [
-            'highlightStudentId' => $highlightStudentId,
-            'classId' => $class->id,
-            'selectedSubjectId' => $selectedSubject?->id,
-            'saveGradesEndpoint' => route('teacher.assessments.saveGrades', $class),
-            'quarterLocks' => $quarterLocks,
-            'typeWeights' => collect($assessmentTypeWeights)
-                ->mapWithKeys(fn ($weight, $type) => [str_replace('_', '-', $type) => $weight]),
-            'typeKeys' => collect(array_keys($assessmentTypeWeights))
-                ->map(fn ($type) => str_replace('_', '-', $type))
-                ->values(),
-            'oralParticipationUrl' => route('teacher.oral-participation.index', $class),
-            'updateMaxScoreUrl' => route('teacher.assessments.updateMaxScore', $class),
-            'appendScoresUrl' => route('teacher.oral-participation.appendScores', $class),
-            'updateWeightsUrl' => route('teacher.assessments.updateWeights', $class),
-        ];
-    @endphp
     <script type="application/json" id="assessments-page-data">@json($assessmentsPageData)</script>
     @vite('resources/js/pages/assessments/index.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

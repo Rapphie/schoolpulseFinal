@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts datatables />
+
 @section('title', 'Attendance Records')
 
 @section('content')
@@ -332,6 +334,3 @@
     <script type="application/json" id="attendance-records-page-data">@json($pageData)</script>
     @vite('resources/js/pages/attendance/records-page.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

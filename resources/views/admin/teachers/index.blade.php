@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts datatables />
+
 @section('title', 'Manage Teachers')
 
 @push('styles')
@@ -402,6 +404,3 @@
 @push('scripts')
     @vite('resources/js/pages/auto/admin-teachers-index.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

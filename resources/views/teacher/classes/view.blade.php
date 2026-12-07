@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts datatables />
+
 @section('title', 'View Class: ' . $class->section->name)
 
 @section('content')
@@ -67,6 +69,3 @@
     <script type="application/json" id="classes-view-page-data">@json($classesViewPageData)</script>
     @vite('resources/js/pages/teacher/classes-view.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

@@ -7,11 +7,30 @@ use App\Models\Enrollment;
 use App\Models\SchoolYear;
 use App\Models\Student;
 use App\Models\StudentProfile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class StudentProfileService
 {
+    /**
+     * Bootstrap badge class per student-profile status shown in the student
+     * profile "Grades History" accordion.
+     *
+     * @var array<string, string>
+     */
+    private const PROFILE_STATUS_BADGE_CLASSES = [
+        'pending' => 'bg-secondary',
+        'active' => 'bg-info',
+        'enrolled' => 'bg-info',
+        'promoted' => 'bg-success',
+        'retained' => 'bg-warning text-dark',
+        'dropped' => 'bg-danger',
+        'graduated' => 'bg-primary',
+    ];
+
+    private const DEFAULT_PROFILE_STATUS_BADGE_CLASS = 'bg-secondary';
+
     /**
      * Create or retrieve a student profile and link it to the enrollment.
      *
@@ -160,5 +179,94 @@ class StudentProfileService
             ->with(['schoolYear', 'gradeLevel'])
             ->orderBy('school_year_id', 'desc')
             ->get();
+    }
+
+    /**
+     * Build the per-school-year rows rendered by the student profile
+     * "Grades History" partial.
+     *
+     * This replaced the @php blocks that used to compute the enrollment,
+     * attendance, status badge and quarter-by-quarter averages inside
+     * resources/views/teacher/students/show/grades-history.blade.php.
+     *
+     * The student's profiles, enrollments and grades are expected to be
+     * eager-loaded by the caller; no additional queries are issued here.
+     *
+     * @param  array<int|string, array{present: int, absent: int, late: int, total: int}>  $attendanceByYear
+     * @return array<int, array{
+     *     school_year_id: int,
+     *     school_year_name: string,
+     *     is_current: bool,
+     *     grade_level_name: string,
+     *     has_section: bool,
+     *     section_name: string|null,
+     *     final_average: mixed,
+     *     status: string|null,
+     *     status_color: string,
+     *     attendance: array{present: int, absent: int, late: int, total: int}|null,
+     *     subjects: array<int, array{name: string, quarters: array<int, float|null>, final_average: float|null}>
+     * }>
+     */
+    public function gradesHistory(Student $student, array $attendanceByYear): array
+    {
+        return $student->profiles
+            ->map(function (StudentProfile $profile) use ($student, $attendanceByYear): array {
+                $enrollment = $student->enrollments
+                    ->where('school_year_id', $profile->school_year_id)
+                    ->first();
+                $section = $enrollment?->class?->section;
+
+                return [
+                    'school_year_id' => $profile->school_year_id,
+                    'school_year_name' => $profile->schoolYear?->name ?? 'N/A',
+                    'is_current' => $profile->is_current,
+                    'grade_level_name' => $profile->gradeLevel?->name ?? 'N/A',
+                    'has_section' => $section !== null,
+                    'section_name' => $section?->name,
+                    'final_average' => $profile->final_average,
+                    'status' => $profile->status,
+                    'status_color' => self::PROFILE_STATUS_BADGE_CLASSES[$profile->status]
+                        ?? self::DEFAULT_PROFILE_STATUS_BADGE_CLASS,
+                    'attendance' => $attendanceByYear[$profile->school_year_id] ?? null,
+                    'subjects' => $this->gradesHistorySubjects(
+                        $student->grades->where('school_year_id', $profile->school_year_id)
+                    ),
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Group one school year's grade records by subject and compute the
+     * quarter columns and final average rendered in the history table.
+     *
+     * @param  Collection<int, \App\Models\Grade>  $yearGrades
+     * @return array<int, array{name: string, quarters: array<int, float|null>, final_average: float|null}>
+     */
+    private function gradesHistorySubjects(Collection $yearGrades): array
+    {
+        return $yearGrades
+            ->groupBy('subject_id')
+            ->map(function (Collection $subjectGrades): array {
+                $quarters = [];
+
+                foreach ([1, 2, 3, 4] as $quarter) {
+                    $quarters[$quarter] = $subjectGrades->where('quarter', $quarter)->first()?->grade;
+                }
+
+                $recordedGrades = collect($quarters)
+                    ->filter(fn ($grade): bool => $grade !== null);
+
+                return [
+                    'name' => $subjectGrades->first()->subject?->name ?? 'Unknown',
+                    'quarters' => $quarters,
+                    'final_average' => $recordedGrades->isNotEmpty()
+                        ? round($recordedGrades->sum() / 4, 2)
+                        : null,
+                ];
+            })
+            ->values()
+            ->all();
     }
 }

@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts jquery />
+
 @section('title', 'Take Attendance')
 
 @section('content')
@@ -282,6 +284,3 @@
     <script type="application/json" id="attendance-take-page-data">@json($attendanceTakePageData)</script>
     @vite('resources/js/pages/attendance/take.js')
 @endpush
-
-
-<x-vendor-scripts jquery />

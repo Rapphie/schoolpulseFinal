@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts jquery />
+
 @section('title', 'Add Section')
 
 @section('header')
@@ -88,6 +90,3 @@
 @push('scripts')
     @vite('resources/js/pages/auto/admin-sections-create.js')
 @endpush
-
-
-<x-vendor-scripts jquery />

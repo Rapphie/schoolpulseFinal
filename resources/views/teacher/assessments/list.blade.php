@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts datatables />
+
 @section('title', 'My Classes')
 
 @section('content')
@@ -135,6 +137,3 @@
 @push('scripts')
     @vite('resources/js/pages/teacher/assessments-list.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

@@ -39,6 +39,9 @@ class AbsenteeismAnalyticsService
 
     public const ATTENDANCE_DROP_CRITICAL = 10.0;
 
+    /** Fallback calibration note when the payload carries no metadata. */
+    private const DEFAULT_CALIBRATION_NOTE = 'MTSS Tier labels and forecasted attendance derived from regression model with dynamic data-driven thresholds.';
+
     public function buildEmptyAbsenteeismPayload(): array
     {
         return [
@@ -196,6 +199,105 @@ class AbsenteeismAnalyticsService
             'grade_'.($selectedGradeLevelId ?? 'all'),
             'class_'.($selectedClassId ?? 'all'),
         ]);
+    }
+
+    /**
+     * Build the presentation data rendered by the absenteeism analytics view.
+     *
+     * The view used to derive the risk-summary counts, the calibration note and
+     * the MTSS threshold meta inside @php blocks; those rules live here now so
+     * the Blade template only renders the values it is given.
+     *
+     * @param  array<string, mixed>  $analyticsPayload  Payload from buildAbsenteeismPayload()/buildEmptyAbsenteeismPayload().
+     * @param  Collection<int, array<string, mixed>>  $interventionStatusMap  Intervention rows keyed by student id.
+     * @return array<string, mixed>
+     */
+    public function buildViewData(
+        array $analyticsPayload,
+        Collection $interventionStatusMap,
+        bool $canViewHonors,
+    ): array {
+        $featureTables = $analyticsPayload['featureTables'] ?? null;
+        $riskCalibrationMeta = $analyticsPayload['riskCalibrationMeta'] ?? [];
+        $currentRiskRows = $featureTables['table1']['data'] ?? [];
+
+        $highRiskCount = 0;
+        $mediumRiskCount = 0;
+        $lowRiskCount = 0;
+        $mendedInRiskCount = 0;
+
+        foreach ($currentRiskRows as $riskRow) {
+            $label = (string) ($riskRow['Risk_Label'] ?? 'low');
+            $labelLower = strtolower($label);
+            $studentId = $riskRow['Student_ID'] ?? null;
+            $intervention = $studentId ? ($interventionStatusMap[$studentId] ?? null) : null;
+
+            if ($intervention && $intervention['status'] === 'mended') {
+                $mendedInRiskCount++;
+
+                continue;
+            }
+
+            if (str_contains($labelLower, 'high') || str_contains($label, 'Tier 3')) {
+                $highRiskCount++;
+            } elseif (
+                str_contains($labelLower, 'medium')
+                || str_contains($label, 'Tier 2')
+                || $labelLower === 'mid'
+            ) {
+                $mediumRiskCount++;
+            } else {
+                $lowRiskCount++;
+            }
+        }
+
+        return [
+            'honorsSummary' => $analyticsPayload['honorsSummary'] ?? [],
+            'recognitionTop5' => $analyticsPayload['recognitionTop5'] ?? [],
+            'interventionQueue' => $analyticsPayload['interventionQueue'] ?? [],
+            'decliningTrendRows' => $analyticsPayload['decliningTrendRows'] ?? [],
+            'riskCalibrationMeta' => $riskCalibrationMeta,
+            'showHonors' => $canViewHonors,
+            'calibrationNote' => $riskCalibrationMeta['note'] ?? self::DEFAULT_CALIBRATION_NOTE,
+            'trackedStudentsCount' => count($currentRiskRows) - $mendedInRiskCount,
+            'highRiskCount' => $highRiskCount,
+            'mediumRiskCount' => $mediumRiskCount,
+            'lowRiskCount' => $lowRiskCount,
+            'mendedInRiskCount' => $mendedInRiskCount,
+            't1Meta' => $analyticsPayload['mtssMeta']['table1'] ?? null,
+            't3Meta' => $analyticsPayload['mtssMeta']['table3'] ?? null,
+        ];
+    }
+
+    /**
+     * Build the fallback banner shown when the feature tables are unavailable.
+     *
+     * @return array{fallbackTitle: string, fallbackMessage: string}
+     */
+    public function buildUnavailableState(
+        bool $analyticsPending,
+        ?string $analyticsScopeMode,
+        ?string $analyticsAccessNotice,
+        ?string $analyticsServiceWarning,
+    ): array {
+        $fallbackTitle = 'Data Unavailable:';
+        $fallbackMessage = 'Unable to load student risk data. Please ensure the prediction service is running.';
+
+        if ($analyticsPending) {
+            $fallbackTitle = 'Preparing analytics…';
+            $fallbackMessage = 'The analytics snapshot is being generated in the background. This page refreshes automatically when it is ready.';
+        } elseif ($analyticsScopeMode === 'none') {
+            $fallbackTitle = 'No Analytics Available:';
+            $fallbackMessage = $analyticsAccessNotice
+                ?? 'No advisory class handled and no scheduled subjects handled for the current school year.';
+        } elseif (! empty($analyticsServiceWarning)) {
+            $fallbackMessage = $analyticsServiceWarning;
+        }
+
+        return [
+            'fallbackTitle' => $fallbackTitle,
+            'fallbackMessage' => $fallbackMessage,
+        ];
     }
 
     private function filterFeatureTables(array $featureTables, array $studentIdSet, array $studentNameSet): array

@@ -260,6 +260,27 @@ class AnalyticsController extends Controller
             ));
         }
 
+        $viewData = $this->analytics->buildViewData(
+            $analyticsPayload,
+            $interventionStatusMap,
+            (bool) $canViewHonors,
+        );
+
+        $unavailableState = $this->analytics->buildUnavailableState(
+            $analyticsPending,
+            $analyticsScopeMode,
+            $analyticsAccessNotice,
+            $analyticsServiceWarning,
+        );
+
+        $absenteeismPageData = [
+            'classesEndpoint' => route('analytics.classes-by-grade'),
+            'flagUrl' => route('teacher.analytics.intervention.flag'),
+            'mendUrl' => route('teacher.analytics.intervention.mend', ':id'),
+            'reopenUrl' => route('teacher.analytics.intervention.reopen', ':id'),
+            'analyticsPending' => (bool) $analyticsPending,
+        ];
+
         return view('teacher.analytics.absenteeism', array_merge(
             [
                 'classesForSelect' => $classesForSelect,
@@ -273,10 +294,13 @@ class AnalyticsController extends Controller
                 'mendedInterventions' => $mendedInterventions,
             ],
             $analyticsPayload,
+            $viewData,
+            $unavailableState,
             [
                 'analyticsServiceRunning' => $analyticsServiceRunning,
                 'analyticsServiceWarning' => $analyticsServiceWarning,
                 'analyticsPending' => $analyticsPending,
+                'absenteeismPageData' => $absenteeismPageData,
             ]
         ));
     }

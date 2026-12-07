@@ -1,58 +1,12 @@
 @extends('base')
 
+<x-vendor-scripts datatables />
+
 @section('title', 'Student Enrollment')
 
 @push('styles')
     @vite('resources/css/pages/enrollment.css')
 @endpush
-
-@php
-    $enrollmentIndexRoute = $enrollmentIndexRoute ?? 'teacher.enrollment.index';
-    $enrollmentExportAllRoute = $enrollmentExportAllRoute ?? 'teacher.enrollment.exportAll';
-    $enrollmentExportMineRoute = $enrollmentExportMineRoute ?? null;
-    $enrollmentStoreRoute = $enrollmentStoreRoute ?? 'teacher.enrollment.store';
-    $enrollmentStorePastStudentRoute = $enrollmentStorePastStudentRoute ?? 'teacher.enrollment.storePastStudent';
-    $guardianSearchRoute = $guardianSearchRoute ?? 'teacher.enrollment.guardian.search';
-    $enrollmentOwnerLabel = $enrollmentOwnerLabel ?? 'My Enrollments';
-    $isEnrollmentReadOnly = $isEnrollmentReadOnly ?? false;
-    $isAdminEnrollmentContext = $isAdminEnrollmentContext ?? false;
-    $errors = $errors ?? new \Illuminate\Support\MessageBag();
-    $oldWizardInput = [
-        'student_type' => old('student_type', ''),
-        'student_id' => old('student_id', ''),
-        'class_id' => old('class_id', ''),
-        'use_existing_guardian' => old('use_existing_guardian', ''),
-        'guardian_id' => old('guardian_id', ''),
-        'enrollment_status' => old('enrollment_status', 'enrolled'),
-    ];
-    $profileWizardFields = [
-        'lrn',
-        'first_name',
-        'last_name',
-        'gender',
-        'birthdate',
-        'address',
-        'distance_km',
-        'transportation',
-        'family_income',
-        'guardian_first_name',
-        'guardian_last_name',
-        'guardian_email',
-        'guardian_phone',
-        'guardian_relationship',
-    ];
-    $profileFieldsWithErrors = collect($profileWizardFields)
-        ->filter(fn(string $field): bool => $errors->has($field))
-        ->values()
-        ->all();
-    $wizardErrorHints = [
-        'hasAnyErrors' => $errors->any(),
-        'hasProfileErrors' => !empty($profileFieldsWithErrors),
-        'hasClassError' => $errors->has('class_id'),
-        'hasStudentSelectionError' => $errors->has('student_id'),
-        'profileFieldsWithErrors' => $profileFieldsWithErrors,
-    ];
-@endphp
 
 @section('content')
     <div class="container-fluid">
@@ -109,7 +63,7 @@
             </div>
         @endif
 
-        @include('teacher.enrollment.quick-stats')
+        @include('teacher.enrollment.quick-stats', ['quickStats' => $quickStats])
 
         @include('teacher.enrollment.wizard')
             </div>
@@ -123,6 +77,3 @@
     <script type="application/json" id="enrollment-page-data">@json($pageData + ['oldWizardInput' => $oldWizardInput, 'wizardErrorHints' => $wizardErrorHints])</script>
     @vite('resources/js/pages/enrollment/index.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

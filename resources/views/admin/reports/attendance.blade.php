@@ -3,56 +3,6 @@
 @section('title', 'Attendance Analytics')
 
 @section('content')
-    @php
-        $summary = array_merge(
-            [
-                'total_records' => 0,
-                'present' => 0,
-                'absent' => 0,
-                'late' => 0,
-                'present_rate' => 0,
-                'absence_rate' => 0,
-                'late_rate' => 0,
-            ],
-            $attendanceSummary ?? [],
-        );
-
-        $todaySnapshotData = array_merge(
-            [
-                'date' => now()->format('M d, Y'),
-                'present' => 0,
-                'absent' => 0,
-                'late' => 0,
-                'total' => 0,
-            ],
-            $todaySnapshot ?? [],
-        );
-
-        $statusDistributionData = $statusDistribution ?? [];
-        $monthlyTrendData = array_merge(
-            [
-                'labels' => [],
-                'present' => [],
-                'absent' => [],
-                'late' => [],
-            ],
-            $monthlyTrend ?? [],
-        );
-
-        $dailySparklineData = array_merge(
-            [
-                'labels' => [],
-                'present' => [],
-                'absent' => [],
-                'attendance_rate' => [],
-            ],
-            $dailySparkline ?? [],
-        );
-
-        $classLeaderboardData = $classLeaderboard ?? [];
-        $classOptionsMapData = $classOptionsMap ?? [];
-    @endphp
-
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
         <div>
             <h1 class="h3 mb-2 text-dark">Attendance Analytics</h1>
@@ -348,22 +298,6 @@
 @endsection
 
 @push('scripts')
-    @php
-        $pageData = [
-    'analyticsUrl' => route('admin.reports.attendance'),
-    'initialState' => [
-        'summary' => $summary,
-        'statusDistribution' => $statusDistributionData,
-        'monthlyTrend' => $monthlyTrendData,
-        'dailySparkline' => $dailySparklineData,
-        'classLeaderboard' => $classLeaderboardData,
-        'todaySnapshot' => $todaySnapshotData,
-        'classOptionsMap' => $classOptionsMapData,
-    ],
-    'detailBaseUrl' => route('admin.reports.attendance.detail', ['type' => '__TYPE__']),
-    'exportBaseUrl' => route('admin.reports.export.attendance'),
-];
-    @endphp
     <script type="application/json" id="attendance-report-page-data">@json($pageData)</script>
     @vite('resources/js/pages/reports/attendance.js')
 @endpush

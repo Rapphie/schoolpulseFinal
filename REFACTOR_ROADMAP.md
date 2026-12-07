@@ -477,6 +477,119 @@ credential-bearing emails (plaintext must not enter a queue payload).
 Verification: 339 tests / ~1,480 assertions, Pint clean (345 files), Vite build
 clean.
 
+## Asset loading and view-logic cleanup (round 51)
+
+Every page used to pay for every library. The base layout pulled Livewire,
+jQuery, DataTables and Chart.js globally, so ~90% of pages shipped
+functionality they never used. This round makes each of them opt-in and moves
+the remaining PHP business logic out of the templates.
+
+### Livewire is now opt-in per page
+
+`@livewireStyles` / `@livewireScripts` were in `base.blade.php`, which shipped
+the ~149 KB Livewire runtime to every page, but Livewire is used by exactly
+three views (guardian dashboard / attendance / grades). They now go through
+`components/livewire-assets.blade.php` and each guardian view includes it.
+`ViewAssetsTest` fails if a view renders `@livewire(...)` without including the
+partial, and fails if the directives reappear in the base layout.
+`GuardianDashboardTest` asserts the runtime is still delivered on guardian
+pages.
+
+### jQuery / DataTables are opt-in per view
+
+`base.blade.php` loaded jQuery (85 KB), DataTables (~97 KB) and Feather on
+every page as render-blocking classic scripts. A view now opts in with:
+
+```blade
+<x-vendor-scripts datatables />   {{-- jQuery + DataTables --}}
+<x-vendor-scripts jquery />       {{-- jQuery only --}}
+```
+
+placed after `@extends('base')`; the component pushes into a new
+`@stack('vendor-scripts')` that the layout echoes before `@stack('scripts')`.
+Classic scripts execute during parsing, before the deferred Vite module that
+needs them, so ordering is safe. 21 views opt in; the other ~95 get neither
+library. `layout/runtime.js` never hard-required jQuery — its jQuery CSRF hook
+is guarded by `if (!window.jQuery) return;` — so the layout modules are
+unaffected. Feather stays global (the sidebar renders icons on every page) but
+is now `defer`red.
+
+`ViewAssetsTest` maps every view's `@vite()` JS entry to its source and fails
+if a page module uses `$(...)` / `.DataTable(...)` without the view including
+`<x-vendor-scripts>`, or if jQuery/DataTables return to the base layout.
+
+### Chart.js left the global bundle
+
+`app.js` imported `chart.js/auto` and exposed `window.Chart`, so a 345 KB
+global chunk loaded on every page for nine chart pages. Chart.js is now
+imported by `resources/js/lib/chart.js`, which the nine chart page modules
+import; Vite emits it as a shared chunk only those pages load.
+
+| Asset | Before | After |
+|---|---|---|
+| Global `app` entry (raw / gzip) | 345.78 kB / 116.24 kB | **138.02 kB / 44.94 kB** |
+| `chart` shared chunk | in the global entry | 207.45 kB, 9 pages only |
+| Livewire runtime | every page | 3 guardian pages |
+| jQuery + DataTables | every page (182 kB) | 21 views |
+| JS on a typical non-table page | ~751 kB | ~212 kB |
+
+### ApexCharts loads on demand
+
+`resources/js/pages/attendance/records-page.js` statically imported ApexCharts,
+so the attendance-records page shipped a **580.86 kB** initial chunk for 8 kB of
+page code. The library now sits behind a cached dynamic `import()` that only
+runs when a summary with records is actually rendered: the page chunk is
+**7.98 kB** and ApexCharts (~574 kB) is a separate on-demand chunk.
+`ViewAssetsTest` still asserts ApexCharts never returns to the global entry.
+
+### Business logic out of Blade
+
+The remaining `@php` blocks in views held database queries, date arithmetic
+and payload assembly. **`@php` inside views: 1,960 lines across 73 of 114
+views -> 1,191 lines across 66 views (-39%).** Everything moved follows one
+pattern: a service builds the data, the controller injects it, and the partial
+renders only. Pure display formatting (badge classes, `number_format`,
+`?? '-'`) is deliberately left inline.
+
+- `App\Services\Admin\DashboardWarningService` — `admin/dashboard/warnings.blade.php`
+  went from a single 211-line `@php` block (date maths plus
+  `quarters()->count()` queries during render) to 25 lines of markup. Rules
+  are pinned by `DashboardWarningServiceTest` (14 date-fixed cases).
+- `App\Services\Assessment\AssessmentIndexViewData` — the grade-management
+  view's gender banding, "all quarters locked" flag and the
+  `assessments-page-data` JSON payload (routes, type weights, quarter locks)
+  now come from the controller. Removed 3 `@php` blocks (~65 lines) and one
+  dead local (`$initialQuarterLocked`).
+- `App\Services\Report\ReportViewDataService` - `admin/reports/attendance`,
+  `grades` and `cumulative` lost 248 `@php` lines of payload normalisation,
+  summary-card styles, card links and page-data assembly. The three report
+  services keep ownership of every query; the pre-existing
+  `ReportAnalyticsService` facade and JSON branches are untouched.
+- `AbsenteeismAnalyticsService::buildViewData()` / `buildUnavailableState()` -
+  the analytics view's risk counts, honors/recognition/queue/declining-trend
+  normalisation and fallback strings moved into the service; the
+  `absenteeism-page-data` island is assembled in the controller (-80 lines).
+- `App\Services\OralParticipation\OralParticipationPageDataService` -
+  `teacher/oral-participation/index` lost all four `@php` blocks (-68 lines):
+  last-max scores, sessions by quarter, per-quarter display rows and the
+  page-data island.
+- `App\Services\Enrollment\EnrollmentPageDataService` - gained
+  `oldWizardInput()`, `wizardErrorHints()` and `quickStats()`, so the
+  enrollment wizard view lost its 47-line block and `quick-stats` lost all
+  four (-92 lines combined).
+- `App\Services\StudentProfileService::gradesHistory()` - the teacher student
+  profile's grades-history partial renders `$gradesHistory` rows instead of
+  computing profile/year metadata, section, attendance and quarter averages
+  in the template (-99 lines).
+
+### Guards added
+
+- `ViewAssetsTest` - Livewire opt-in contract, jQuery/DataTables opt-in
+  contract, Vite entry resolution, CDN ban, async-export wiring.
+- `DashboardWarningServiceTest` (14 cases, date-fixed) and
+  `AssessmentIndexViewDataTest` (6 cases) pin the extracted view logic.
+
+
 ## Verification commands
 
 ```bash

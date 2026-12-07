@@ -1,4 +1,6 @@
 {{-- Extracted from resources/views/teacher/students/show.blade.php: Grades History. --}}
+{{-- The rows are built by App\Services\StudentProfileService::gradesHistory();
+     this partial only renders $gradesHistory. --}}
                 <!-- Grades History -->
                 <div class="card mb-3">
                     <div class="card-header">
@@ -8,7 +10,7 @@
                         </h6>
                     </div>
                     <div class="card-body p-0">
-                        @if ($student->profiles->isEmpty())
+                        @if (empty($gradesHistory))
                             <div class="text-center py-4">
                                 <i data-feather="file-text" class="text-muted mb-2"
                                     style="width: 32px; height: 32px;"></i>
@@ -16,26 +18,7 @@
                             </div>
                         @else
                             <div class="accordion accordion-flush" id="gradesHistoryAccordion">
-                                @foreach ($student->profiles as $profileIndex => $profile)
-                                    @php
-                                        $enrollment = $student->enrollments
-                                            ->where('school_year_id', $profile->school_year_id)
-                                            ->first();
-                                        $attendance = $attendanceByYear[$profile->school_year_id] ?? null;
-                                        $yearGrades =
-                                            $student->grades->where('school_year_id', $profile->school_year_id) ??
-                                            collect();
-                                        $statusColors = [
-                                            'pending' => 'bg-secondary',
-                                            'active' => 'bg-info',
-                                            'enrolled' => 'bg-info',
-                                            'promoted' => 'bg-success',
-                                            'retained' => 'bg-warning text-dark',
-                                            'dropped' => 'bg-danger',
-                                            'graduated' => 'bg-primary',
-                                        ];
-                                        $statusColor = $statusColors[$profile->status] ?? 'bg-secondary';
-                                    @endphp
+                                @foreach ($gradesHistory as $profileIndex => $year)
                                     <div class="accordion-item">
                                         <h2 class="accordion-header" id="gradesHeading{{ $profileIndex }}">
                                             <button class="accordion-button {{ $profileIndex === 0 ? '' : 'collapsed' }}"
@@ -45,27 +28,27 @@
                                                 aria-controls="gradesCollapse{{ $profileIndex }}">
                                                 <div class="d-flex justify-content-between align-items-center w-100 me-3">
                                                     <div class="d-flex align-items-center gap-2">
-                                                        <strong>{{ $profile->schoolYear->name ?? 'N/A' }}</strong>
-                                                        @if ($profile->is_current)
+                                                        <strong>{{ $year['school_year_name'] }}</strong>
+                                                        @if ($year['is_current'])
                                                             <span class="badge bg-primary">Current</span>
                                                         @endif
                                                         <span class="badge bg-light text-dark">
-                                                            {{ $profile->gradeLevel->name ?? 'N/A' }}
+                                                            {{ $year['grade_level_name'] }}
                                                         </span>
-                                                        @if ($enrollment && $enrollment->class && $enrollment->class->section)
+                                                        @if ($year['has_section'])
                                                             <span
-                                                                class="text-muted small">{{ $enrollment->class->section->name }}</span>
+                                                                class="text-muted small">{{ $year['section_name'] }}</span>
                                                         @endif
                                                     </div>
                                                     <div class="d-flex align-items-center gap-2">
-                                                        @if ($profile->final_average)
+                                                        @if ($year['final_average'])
                                                             <span
-                                                                class="fw-medium {{ $profile->final_average >= 75 ? 'text-success' : 'text-danger' }}">
-                                                                {{ number_format($profile->final_average, 2) }}
+                                                                class="fw-medium {{ $year['final_average'] >= 75 ? 'text-success' : 'text-danger' }}">
+                                                                {{ number_format($year['final_average'], 2) }}
                                                             </span>
                                                         @endif
-                                                        <span class="badge {{ $statusColor }}">
-                                                            {{ ucfirst($profile->status ?? 'active') }}
+                                                        <span class="badge {{ $year['status_color'] }}">
+                                                            {{ ucfirst($year['status'] ?? 'active') }}
                                                         </span>
                                                     </div>
                                                 </div>
@@ -76,7 +59,7 @@
                                             aria-labelledby="gradesHeading{{ $profileIndex }}"
                                             data-bs-parent="#gradesHistoryAccordion">
                                             <div class="accordion-body p-0">
-                                                @if ($yearGrades->isEmpty())
+                                                @if (empty($year['subjects']))
                                                     <div class="text-center py-3">
                                                         <p class="text-muted mb-0">No grade records for this school
                                                             year.</p>
@@ -95,40 +78,19 @@
                                                                 </tr>
                                                             </thead>
                                                             <tbody>
-                                                                @foreach ($yearGrades->groupBy('subject_id') as $subjectId => $subjectGrades)
-                                                                    @php
-                                                                        $subject = $subjectGrades->first()->subject;
-                                                                        $g1 = $subjectGrades
-                                                                            ->where('quarter', 1)
-                                                                            ->first();
-                                                                        $g2 = $subjectGrades
-                                                                            ->where('quarter', 2)
-                                                                            ->first();
-                                                                        $g3 = $subjectGrades
-                                                                            ->where('quarter', 3)
-                                                                            ->first();
-                                                                        $g4 = $subjectGrades
-                                                                            ->where('quarter', 4)
-                                                                            ->first();
-                                                                        $quarterGrades = collect([$g1, $g2, $g3, $g4])
-                                                                            ->filter(fn($g) => $g && $g->grade !== null)
-                                                                            ->pluck('grade');
-                                                                        $finalAvg = $quarterGrades->isNotEmpty()
-                                                                            ? round($quarterGrades->sum() / 4, 2)
-                                                                            : null;
-                                                                    @endphp
+                                                                @foreach ($year['subjects'] as $subject)
                                                                     <tr>
-                                                                        <td>{{ $subject->name ?? 'Unknown' }}</td>
+                                                                        <td>{{ $subject['name'] }}</td>
                                                                         <td class="text-center">
-                                                                            {{ $g1->grade ?? '-' }}</td>
+                                                                            {{ $subject['quarters'][1] ?? '-' }}</td>
                                                                         <td class="text-center">
-                                                                            {{ $g2->grade ?? '-' }}</td>
+                                                                            {{ $subject['quarters'][2] ?? '-' }}</td>
                                                                         <td class="text-center">
-                                                                            {{ $g3->grade ?? '-' }}</td>
+                                                                            {{ $subject['quarters'][3] ?? '-' }}</td>
                                                                         <td class="text-center">
-                                                                            {{ $g4->grade ?? '-' }}</td>
+                                                                            {{ $subject['quarters'][4] ?? '-' }}</td>
                                                                         <td class="text-center fw-bold">
-                                                                            {{ $finalAvg !== null ? number_format($finalAvg, 2) : '-' }}
+                                                                            {{ $subject['final_average'] !== null ? number_format($subject['final_average'], 2) : '-' }}
                                                                         </td>
                                                                     </tr>
                                                                 @endforeach
@@ -139,31 +101,31 @@
                                                 <div
                                                     class="px-3 py-2 bg-light border-top d-flex justify-content-between align-items-center">
                                                     <div class="d-flex align-items-center gap-3">
-                                                        @if ($profile->final_average)
+                                                        @if ($year['final_average'])
                                                             <span class="small">
                                                                 <strong>General Average:</strong>
                                                                 <span
-                                                                    class="{{ $profile->final_average >= 75 ? 'text-success' : 'text-danger' }} fw-medium">
-                                                                    {{ number_format($profile->final_average, 2) }}
+                                                                    class="{{ $year['final_average'] >= 75 ? 'text-success' : 'text-danger' }} fw-medium">
+                                                                    {{ number_format($year['final_average'], 2) }}
                                                                 </span>
                                                             </span>
                                                         @endif
-                                                        @if ($attendance)
+                                                        @if ($year['attendance'])
                                                             <span class="small">
                                                                 <strong>Attendance:</strong>
                                                                 <span class="text-success"
-                                                                    title="Present">{{ $attendance['present'] }}</span>
+                                                                    title="Present">{{ $year['attendance']['present'] }}</span>
                                                                 <span class="text-muted">/</span>
                                                                 <span class="text-danger"
-                                                                    title="Absent">{{ $attendance['absent'] }}</span>
+                                                                    title="Absent">{{ $year['attendance']['absent'] }}</span>
                                                                 <span class="text-muted">/</span>
                                                                 <span class="text-warning"
-                                                                    title="Late">{{ $attendance['late'] }}</span>
+                                                                    title="Late">{{ $year['attendance']['late'] }}</span>
                                                                 <span class="text-muted small">(P/A/L)</span>
                                                             </span>
                                                         @endif
                                                     </div>
-                                                    <a href="{{ route('teacher.students.grades', ['student' => $student->id, 'sy' => $profile->school_year_id]) }}"
+                                                    <a href="{{ route('teacher.students.grades', ['student' => $student->id, 'sy' => $year['school_year_id']]) }}"
                                                         class="btn btn-outline-primary btn-sm">
                                                         <i data-feather="eye" class="icon-sm me-1"></i> View Details
                                                     </a>

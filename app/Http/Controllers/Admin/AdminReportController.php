@@ -12,6 +12,7 @@ use App\Models\SchoolYear;
 use App\Models\Section;
 use App\Models\Subject;
 use App\Services\Report\ReportAnalyticsService;
+use App\Services\Report\ReportViewDataService;
 use App\Services\Reports\ReportExportService;
 use App\Support\Quarters;
 use Illuminate\Http\Request;
@@ -22,6 +23,7 @@ class AdminReportController extends Controller
     public function __construct(
         private ReportAnalyticsService $reportAnalytics,
         private ReportExportService $reportExports,
+        private ReportViewDataService $reportViewData,
     ) {}
 
     public function enrollees(Request $request)
@@ -211,15 +213,19 @@ class AdminReportController extends Controller
             ]));
         }
 
-        return view('admin.reports.attendance', array_merge($analyticsPayload, [
-            'gradeLevels' => $gradeLevels,
-            'schoolYears' => $schoolYears,
-            'activeSchoolYear' => $activeSchoolYear,
-            'currentSchoolYear' => $currentSchoolYear,
-            'selectedGradeLevelId' => $selectedGradeLevelId,
-            'selectedClassId' => $selectedClassId,
-            'classOptionsMap' => $classOptionsMap,
-        ]));
+        return view('admin.reports.attendance', array_merge(
+            $analyticsPayload,
+            $this->reportViewData->attendanceViewData($analyticsPayload, $classOptionsMap),
+            [
+                'gradeLevels' => $gradeLevels,
+                'schoolYears' => $schoolYears,
+                'activeSchoolYear' => $activeSchoolYear,
+                'currentSchoolYear' => $currentSchoolYear,
+                'selectedGradeLevelId' => $selectedGradeLevelId,
+                'selectedClassId' => $selectedClassId,
+                'classOptionsMap' => $classOptionsMap,
+            ]
+        ));
     }
 
     /**
@@ -394,15 +400,19 @@ class AdminReportController extends Controller
             ]));
         }
 
-        return view('admin.reports.grades', array_merge($analyticsPayload, [
-            'gradeLevels' => $gradeLevels,
-            'schoolYears' => $schoolYears,
-            'activeSchoolYear' => $activeSchoolYear,
-            'currentSchoolYear' => $currentSchoolYear,
-            'selectedGradeLevelId' => $selectedGradeLevelId,
-            'selectedClassId' => $selectedClassId,
-            'classOptionsMap' => $classOptionsMap,
-        ]));
+        return view('admin.reports.grades', array_merge(
+            $analyticsPayload,
+            $this->reportViewData->gradesViewData($analyticsPayload, $classOptionsMap),
+            [
+                'gradeLevels' => $gradeLevels,
+                'schoolYears' => $schoolYears,
+                'activeSchoolYear' => $activeSchoolYear,
+                'currentSchoolYear' => $currentSchoolYear,
+                'selectedGradeLevelId' => $selectedGradeLevelId,
+                'selectedClassId' => $selectedClassId,
+                'classOptionsMap' => $classOptionsMap,
+            ]
+        ));
     }
 
     /**
@@ -579,12 +589,20 @@ class AdminReportController extends Controller
             return response()->json($responsePayload);
         }
 
-        return view('admin.reports.cumulative', array_merge($responsePayload, [
-            'gradeLevels' => $gradeLevels,
-            'schoolYears' => $schoolYears,
-            'activeSchoolYear' => $activeSchoolYear,
-            'currentSchoolYear' => $currentSchoolYear,
-        ]));
+        return view('admin.reports.cumulative', array_merge(
+            $responsePayload,
+            $this->reportViewData->cumulativeViewData(
+                $analyticsPayload,
+                $classOptionsMap,
+                $selectedGradeLevelId,
+            ),
+            [
+                'gradeLevels' => $gradeLevels,
+                'schoolYears' => $schoolYears,
+                'activeSchoolYear' => $activeSchoolYear,
+                'currentSchoolYear' => $currentSchoolYear,
+            ]
+        ));
     }
 
     /**

@@ -1,10 +1,22 @@
 // Attendance records page: filters, DataTable, and ApexCharts summaries.
 //
-// ApexCharts is imported here (page-specific) instead of the global bundle.
+// ApexCharts cannot be code-split cheaply when statically imported (~580 kB
+// minified ends up in this page's initial chunk). It is loaded on demand
+// instead, and only when a summary that actually has records is rendered.
 
-import ApexCharts from 'apexcharts';
+let apexChartsPromise = null;
 
-window.ApexCharts = ApexCharts;
+const loadApexCharts = () => {
+    if (!apexChartsPromise) {
+        apexChartsPromise = import('apexcharts').then((module) => {
+            window.ApexCharts = module.default;
+
+            return module.default;
+        });
+    }
+
+    return apexChartsPromise;
+};
 
 const pageData = JSON.parse(document.getElementById('attendance-records-page-data')?.textContent || '{}');
 
@@ -214,7 +226,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 date_from: dateFrom,
                 date_to: dateTo
             },
-            success: function(response) {
+            success: async function(response) {
                 const stats = response.stats;
                 const totalRecords = parseInt(response.total_records_in_range || 0);
                 const lastAttendanceDate = response.last_attendance_date;
@@ -256,6 +268,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 const studentTableBody = $('#summary-students');
 
                 if (totalRecords > 0) {
+                    const ApexCharts = await loadApexCharts();
+
                     const chartOptions = {
                         series: [
                             parseInt(stats.present_count),

@@ -13,12 +13,17 @@ use App\Models\AssessmentScore;
 use App\Models\Classes;
 use App\Models\SchoolYear;
 use App\Models\Subject;
+use App\Services\OralParticipation\OralParticipationPageDataService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class OralParticipationController extends Controller
 {
+    public function __construct(
+        private readonly OralParticipationPageDataService $pageData,
+    ) {}
+
     /**
      * Return selector data for the sidebar oral participation modal.
      */
@@ -194,14 +199,22 @@ class OralParticipationController extends Controller
             return $studentData;
         })->groupBy(fn ($item) => strtolower($item['student']->gender));
 
-        return view('teacher.oral-participation.index', [
+        $viewData = $this->pageData->buildViewData(
+            $studentsData,
+            $allOralAssessments,
+            $class,
+            $selectedSubject,
+            $activeQuarterNumber,
+        );
+
+        return view('teacher.oral-participation.index', array_merge([
             'class' => $class,
             'subjects' => $subjects,
             'selectedSubject' => $selectedSubject,
             'studentsData' => $studentsData,
             'oralParticipationAssessments' => $allOralAssessments,
             'activeQuarterNumber' => $activeQuarterNumber,
-        ]);
+        ], $viewData));
     }
 
     /**

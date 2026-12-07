@@ -1,4 +1,6 @@
 @extends('base')
+
+<x-vendor-scripts datatables />
 @section('title', 'Admin - Dashboard')
 @section('content')
     <div class="d-flex justify-content-between align-items-center mb-4">
@@ -90,6 +92,3 @@
     <script type="application/json" id="dashboard-page-data">@json($dashboardPageData)</script>
     @vite('resources/js/pages/admin/dashboard.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

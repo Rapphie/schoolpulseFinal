@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts datatables />
+
 @section('title', 'Class Grades')
 
 @section('content')
@@ -65,6 +67,3 @@
 @push('scripts')
     @vite('resources/js/pages/auto/teacher-grades-show.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

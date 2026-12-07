@@ -29,34 +29,6 @@
 @endpush
 
 @section('content')
-    @php
-        $summaryData = array_merge(
-            [
-                'average' => 0,
-                'passing_rate' => 0,
-                'highest' => 0,
-                'lowest' => 0,
-                'records' => 0,
-            ],
-            $summary ?? [],
-        );
-
-        $gradeDistributionData = $gradeDistribution ?? [];
-        $quarterTrendData = array_merge(
-            [
-                'labels' => [],
-                'averages' => [],
-            ],
-            $quarterTrend ?? [],
-        );
-
-        $gradeLevelBreakdownData = $gradeLevelBreakdown ?? [];
-        $subjectLeaderboardData = $subjectLeaderboard ?? [];
-        $studentLeaderboardData = $studentLeaderboard ?? [];
-        $classLeaderboardData = $classLeaderboard ?? [];
-        $classOptionsMapData = $classOptionsMap ?? [];
-    @endphp
-
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
         <div>
             <h1 class="h3 mb-2 text-dark">Grades Analytics</h1>
@@ -351,23 +323,6 @@
 @endsection
 
 @push('scripts')
-    @php
-        $pageData = [
-    'analyticsUrl' => route('admin.reports.grades'),
-    'initialState' => [
-        'summary' => $summaryData,
-        'gradeDistribution' => $gradeDistributionData,
-        'quarterTrend' => $quarterTrendData,
-        'gradeLevelBreakdown' => $gradeLevelBreakdownData,
-        'subjectLeaderboard' => $subjectLeaderboardData,
-        'studentLeaderboard' => $studentLeaderboardData,
-        'classLeaderboard' => $classLeaderboardData,
-        'classOptionsMap' => $classOptionsMapData,
-    ],
-    'detailBaseUrl' => route('admin.reports.grades.detail', ['type' => '__TYPE__']),
-    'exportBaseUrl' => route('admin.reports.export.grades'),
-];
-    @endphp
     <script type="application/json" id="grades-report-page-data">@json($pageData)</script>
     @vite('resources/js/pages/reports/grades.js')
 @endpush

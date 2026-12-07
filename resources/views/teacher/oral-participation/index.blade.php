@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts datatables />
+
 @section('title', 'Oral Participation - ' . $class->section->name)
 
 @push('styles')
@@ -122,12 +124,6 @@
 @endpush
 
 @section('content')
-    @php
-        $lastMaxScores = [];
-        for ($i = 1; $i <= 4; $i++) {
-            $lastMaxScores[$i] = $oralParticipationAssessments->get($i, collect())->first()?->max_score ?? 10;
-        }
-    @endphp
     <div class="row">
         <div class="col-12">
             <nav aria-label="breadcrumb">
@@ -212,9 +208,6 @@
             <div class="card-body p-0">
                 <div class="tab-content" id="quarterTabContent">
                     @for ($quarter = 1; $quarter <= 4; $quarter++)
-                        @php
-                            $quarterSessions = $oralParticipationAssessments->get($quarter, collect());
-                        @endphp
                         <div class="tab-pane fade {{ $quarter === 1 ? 'show active' : '' }}"
                             id="quarter{{ $quarter }}" role="tabpanel"
                             aria-labelledby="quarter{{ $quarter }}-tab">
@@ -238,7 +231,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @forelse ($quarterSessions as $session)
+                                        @forelse ($sessionsByQuarter[$quarter] as $session)
                                             <tr>
                                                 <td class="text-center align-middle">
                                                     {{ \Carbon\Carbon::parse($session->assessment_date)->format('M d, Y') }}
@@ -304,50 +297,22 @@
                                                     </td>
                                                 </tr>
                                                 @foreach ($studentsData->get($gender) as $studentData)
-                                                    @php
-                                                        $quarterData = $studentData['quarters'][$quarter] ?? [];
-                                                        $score = $quarterData['score'] ?? '';
-                                                        $maxScore = $quarterData['max_score'] ?? 0;
-                                                        $sessionsCount = $quarterData['sessions_count'] ?? 0;
-
-                                                        // Format score display
-                                                        $scoreDisplay =
-                                                            $score === null || $score === ''
-                                                                ? '--'
-                                                                : (fmod((float) $score, 1) === 0.0
-                                                                    ? number_format((float) $score, 0)
-                                                                    : $score);
-
-                                                        // Calculate percentage for display
-                                                        $percentage = '--';
-                                                        $pctClass = '';
-                                                        if ($score !== '' && $score !== null && $maxScore > 0) {
-                                                            $pctVal = ($score / $maxScore) * 100;
-                                                            $percentage = number_format($pctVal, 1) . '%';
-                                                            if ($pctVal >= 75) {
-                                                                $pctClass = 'text-success fw-bold';
-                                                            } elseif ($pctVal >= 50) {
-                                                                $pctClass = 'text-warning fw-bold';
-                                                            } else {
-                                                                $pctClass = 'text-danger fw-bold';
-                                                            }
-                                                        }
-                                                    @endphp
                                                     <tr data-student-id="{{ $studentData['student']->id }}">
                                                         <td class="student-name align-middle">
                                                             {{ $studentData['student']->last_name }},
                                                             {{ $studentData['student']->first_name }}
                                                         </td>
                                                         <td class="text-center align-middle">
-                                                            {{ $sessionsCount }}
+                                                            {{ $studentQuarterDisplays[$studentData['student']->id][$quarter]['sessions_count'] }}
                                                         </td>
                                                         <td class="text-center align-middle">
-                                                            {{ $scoreDisplay }} <span class="text-muted small">/
-                                                                {{ $maxScore }}</span>
+                                                            {{ $studentQuarterDisplays[$studentData['student']->id][$quarter]['score_display'] }}
+                                                            <span class="text-muted small">/
+                                                                {{ $studentQuarterDisplays[$studentData['student']->id][$quarter]['max_score'] }}</span>
                                                         </td>
                                                         <td
-                                                            class="text-center align-middle percentage-cell {{ $pctClass }}">
-                                                            {{ $percentage }}
+                                                            class="text-center align-middle percentage-cell {{ $studentQuarterDisplays[$studentData['student']->id][$quarter]['percentage_class'] }}">
+                                                            {{ $studentQuarterDisplays[$studentData['student']->id][$quarter]['percentage'] }}
                                                         </td>
                                                     </tr>
                                                 @endforeach
@@ -600,19 +565,6 @@
 @endsection
 
 @push('scripts')
-    @php
-        $pageData = [
-    'lastMaxScores' => $lastMaxScores,
-    'activeQuarterNumber' => $activeQuarterNumber,
-    'classId' => $class->id,
-    'selectedSubjectId' => $selectedSubject?->id,
-    'appendScoresUrl' => route('teacher.oral-participation.appendScores', $class),
-    'saveScoresUrl' => route('teacher.oral-participation.saveScores', $class),
-];
-    @endphp
-    <script type="application/json" id="oral-participation-page-data">@json($pageData)</script>
+    <script type="application/json" id="oral-participation-page-data">@json($oralParticipationPageData)</script>
     @vite('resources/js/pages/oral-participation/index.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

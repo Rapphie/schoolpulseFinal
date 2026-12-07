@@ -29,78 +29,6 @@
 @endpush
 
 @section('content')
-    @php
-        $summaryDefaults = [
-            'students' => ['label' => 'Enrolled Students', 'value' => 0, 'suffix' => '', 'precision' => 0],
-            'classes' => ['label' => 'Active Classes', 'value' => 0, 'suffix' => '', 'precision' => 0],
-            'attendance_rate' => ['label' => 'Attendance Rate', 'value' => 0, 'suffix' => '%', 'precision' => 1],
-            'average_grade' => ['label' => 'Average Grade', 'value' => 0, 'suffix' => '', 'precision' => 1],
-        ];
-
-        $summaryCardsData = array_merge($summaryDefaults, $summaryCards ?? []);
-
-        $enrollmentSnapshotData = $enrollmentSnapshot ?? [];
-        $enrollmentTotals = array_merge(
-            [
-                'students' => 0,
-                'unique_students' => 0,
-                'classes' => 0,
-                'average_per_class' => 0,
-            ],
-            $enrollmentSnapshotData['totals'] ?? [],
-        );
-        $enrollmentGradeBreakdown = $enrollmentSnapshotData['gradeBreakdown'] ?? [];
-        $enrollmentClassDistribution = $enrollmentSnapshotData['classDistribution'] ?? [];
-        $enrollmentGenderBreakdown = $enrollmentSnapshotData['genderBreakdown'] ?? [];
-        $enrollmentTrendData = array_merge(
-            [
-                'labels' => [],
-                'totals' => [],
-            ],
-            $enrollmentSnapshotData['monthlyTrend'] ?? [],
-        );
-
-        $attendanceTrendData = array_merge(
-            [
-                'labels' => [],
-                'present' => [],
-                'absent' => [],
-                'late' => [],
-            ],
-            $attendanceTrend ?? [],
-        );
-
-        $gradeDistributionData = $gradeDistribution ?? [];
-        $gradeLevelBreakdownData = $gradeLevelBreakdown ?? [];
-        $classLeaderboardData = $classLeaderboard ?? [];
-        $attendanceSummaryData = array_merge(
-            [
-                'present_rate' => 0,
-                'present' => 0,
-                'absent' => 0,
-                'late' => 0,
-            ],
-            $attendanceSummary ?? [],
-        );
-        $gradesSummaryData = array_merge(
-            [
-                'average' => 0,
-                'highest' => 0,
-                'lowest' => 0,
-                'passing_rate' => 0,
-            ],
-            $gradesSummary ?? [],
-        );
-        $classOptionsMapData = $classOptionsMap ?? [];
-
-        $summaryCardStyles = [
-            'students' => 'border-left-primary',
-            'classes' => 'border-left-secondary',
-            'attendance_rate' => 'border-left-success',
-            'average_grade' => 'border-left-warning',
-        ];
-    @endphp
-
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
         <div>
             <h1 class="h3 mb-2 text-dark">Cumulative Analytics</h1>
@@ -141,13 +69,6 @@
             </div>
             <div>
                 <label for="cumulativeClassSelect" class="form-label small text-muted mb-1">Class / Section</label>
-                @php
-                    $initialClassOptions = [];
-                    if ($selectedGradeLevelId) {
-                        $gradeKey = (string) $selectedGradeLevelId;
-                        $initialClassOptions = $classOptionsMapData[$gradeKey] ?? [];
-                    }
-                @endphp
                 <select class="form-select" id="cumulativeClassSelect" data-selected-class="{{ $selectedClassId ?? '' }}"
                     @if (!$selectedGradeLevelId) disabled @endif>
                     <option value="">All Classes</option>
@@ -174,35 +95,6 @@
             </div>
         </div>
     </div>
-
-    @php
-        $cardLinks = [
-            'students' => [
-                'route' => 'admin.reports.enrollees.detail',
-                'type' => 'students',
-                'color' => 'primary',
-                'linkText' => 'View Students →',
-            ],
-            'classes' => [
-                'route' => 'admin.reports.enrollees.detail',
-                'type' => 'sections',
-                'color' => 'secondary',
-                'linkText' => 'View Classes →',
-            ],
-            'attendance_rate' => [
-                'route' => 'admin.reports.attendance.detail',
-                'type' => 'present',
-                'color' => 'success',
-                'linkText' => 'View Attendance →',
-            ],
-            'average_grade' => [
-                'route' => 'admin.reports.grades.detail',
-                'type' => 'average',
-                'color' => 'warning',
-                'linkText' => 'View Grades →',
-            ],
-        ];
-    @endphp
 
     <div class="row g-3 mb-4">
         @foreach ($summaryCardsData as $key => $card)
@@ -528,35 +420,6 @@
 @endsection
 
 @push('scripts')
-    @php
-        $cumulativePageData = [
-            'analyticsUrl' => route('admin.reports.cumulative'),
-            'initialState' => [
-                'summaryCards' => $summaryCardsData,
-                'enrollmentSnapshot' => [
-                    'totals' => $enrollmentTotals,
-                    'gradeBreakdown' => $enrollmentGradeBreakdown,
-                    'classDistribution' => $enrollmentClassDistribution,
-                    'genderBreakdown' => $enrollmentGenderBreakdown,
-                    'monthlyTrend' => $enrollmentTrendData,
-                ],
-                'attendanceTrend' => $attendanceTrendData,
-                'gradeDistribution' => $gradeDistributionData,
-                'gradeLevelBreakdown' => $gradeLevelBreakdownData,
-                'classLeaderboard' => $classLeaderboardData,
-                'attendanceSummary' => $attendanceSummaryData,
-                'gradesSummary' => $gradesSummaryData,
-                'classOptionsMap' => $classOptionsMapData,
-            ],
-            'cardRoutes' => [
-                'students' => route('admin.reports.enrollees.detail', ['type' => 'students']),
-                'classes' => route('admin.reports.enrollees.detail', ['type' => 'sections']),
-                'attendance_rate' => route('admin.reports.attendance.detail', ['type' => 'present']),
-                'average_grade' => route('admin.reports.grades.detail', ['type' => 'average']),
-            ],
-            'exportBaseUrl' => route('admin.reports.export.cumulative'),
-        ];
-    @endphp
     <script type="application/json" id="cumulative-page-data">@json($cumulativePageData)</script>
     @vite('resources/js/pages/reports/cumulative.js')
 @endpush

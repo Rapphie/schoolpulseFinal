@@ -5,16 +5,44 @@ namespace App\Services\Enrollment;
 use App\Models\Attendance;
 use App\Models\GradeLevel;
 use Illuminate\Support\Collection;
+use Illuminate\Support\ViewErrorBag;
 
 /**
- * Builds the JSON payloads consumed by the teacher enrollment page script.
+ * Builds the data rendered by the teacher enrollment page.
  *
- * This logic used to live in a large @php block inside the Blade view and
- * issued three attendance COUNT queries per enrollment (N+1). Attendance
- * totals are now fetched in a single grouped query.
+ * The page-script JSON payloads and the wizard/quick-stats view variables
+ * used to be computed in @php blocks inside the Blade views. They are now
+ * built here in the controller request path, so the views only render the
+ * data they are given.
+ *
+ * This logic also used to issue three attendance COUNT queries per
+ * enrollment (N+1). Attendance totals are now fetched in a single grouped
+ * query.
  */
 class EnrollmentPageDataService
 {
+    /**
+     * Fields of the "new student" wizard step that can fail validation.
+     *
+     * @var array<int, string>
+     */
+    public const PROFILE_WIZARD_FIELDS = [
+        'lrn',
+        'first_name',
+        'last_name',
+        'gender',
+        'birthdate',
+        'address',
+        'distance_km',
+        'transportation',
+        'family_income',
+        'guardian_first_name',
+        'guardian_last_name',
+        'guardian_email',
+        'guardian_phone',
+        'guardian_relationship',
+    ];
+
     /**
      * @param  Collection<int, \App\Models\Student>  $students
      * @return Collection<int, array<string, mixed>>
@@ -92,6 +120,146 @@ class EnrollmentPageDataService
             'enrolled' => (int) ($class->enrollments_count ?? 0),
             'capacity' => $class->capacity,
         ])->values();
+    }
+
+    /**
+     * Old input restored into the enrollment wizard after a failed submission.
+     *
+     * @param  array<string, mixed>  $oldInput  Flashed old input from the request.
+     * @return array<string, mixed>
+     */
+    public function oldWizardInput(array $oldInput): array
+    {
+        return [
+            'student_type' => data_get($oldInput, 'student_type', ''),
+            'student_id' => data_get($oldInput, 'student_id', ''),
+            'class_id' => data_get($oldInput, 'class_id', ''),
+            'use_existing_guardian' => data_get($oldInput, 'use_existing_guardian', ''),
+            'guardian_id' => data_get($oldInput, 'guardian_id', ''),
+            'enrollment_status' => data_get($oldInput, 'enrollment_status', 'enrolled'),
+        ];
+    }
+
+    /**
+     * Validation-error hints that tell the wizard which step to reopen.
+     *
+     * @return array{
+     *     hasAnyErrors: bool,
+     *     hasProfileErrors: bool,
+     *     hasClassError: bool,
+     *     hasStudentSelectionError: bool,
+     *     profileFieldsWithErrors: array<int, string>
+     * }
+     */
+    public function wizardErrorHints(ViewErrorBag $errors): array
+    {
+        $profileFieldsWithErrors = array_values(array_filter(
+            self::PROFILE_WIZARD_FIELDS,
+            fn (string $field): bool => $errors->has($field),
+        ));
+
+        return [
+            'hasAnyErrors' => $errors->any(),
+            'hasProfileErrors' => ! empty($profileFieldsWithErrors),
+            'hasClassError' => $errors->has('class_id'),
+            'hasStudentSelectionError' => $errors->has('student_id'),
+            'profileFieldsWithErrors' => $profileFieldsWithErrors,
+        ];
+    }
+
+    /**
+     * Aggregate figures rendered by the quick-stats strip of the enrollment page.
+     *
+     * @param  Collection<int, \App\Models\Student>  $students
+     * @param  Collection<int, \App\Models\Classes>  $classes
+     * @param  Collection<int|string, Collection<int, \App\Models\Enrollment>>  $teacherEnrollments
+     * @return array{
+     *     notYetEnrolledCount: int,
+     *     studentsByGrade: array<int, array{name: string, count: int, level: int}>,
+     *     classesWithSlotsCount: int,
+     *     classesByGrade: array<int, array{name: string, count: int, level: int}>,
+     *     myEnrollmentsCount: int,
+     *     myEnrollmentsByGrade: array<int, array{name: string, count: int, level: int}>,
+     *     availableSlots: int,
+     *     slotsByGrade: array<int, array{name: string, slots: int, level: int}>
+     * }
+     */
+    public function quickStats(Collection $students, Collection $classes, Collection $teacherEnrollments): array
+    {
+        $studentsByGrade = $students
+            ->groupBy(fn ($student) => $this->latestProfile($student)?->grade_level_id ?? 0)
+            ->map(function (Collection $gradeStudents): array {
+                $profile = $this->latestProfile($gradeStudents->first());
+
+                return [
+                    'name' => $profile?->gradeLevel?->name ?? 'N/A',
+                    'count' => $gradeStudents->count(),
+                    'level' => $profile?->gradeLevel?->level ?? 0,
+                ];
+            })
+            ->sortBy('level')
+            ->values()
+            ->all();
+
+        $classesByGrade = $classes
+            ->groupBy(fn ($class) => $class->section->gradeLevel->id)
+            ->map(fn (Collection $gradeClasses): array => [
+                'name' => $gradeClasses->first()->section->gradeLevel->name,
+                'count' => $gradeClasses
+                    ->filter(fn ($class) => $class->enrollments_count < $class->capacity)
+                    ->count(),
+                'level' => $gradeClasses->first()->section->gradeLevel->level,
+            ])
+            ->filter(fn (array $grade): bool => $grade['count'] > 0)
+            ->sortBy('level')
+            ->values()
+            ->all();
+
+        $myEnrollmentRows = $teacherEnrollments->flatten();
+
+        $myEnrollmentsByGrade = $myEnrollmentRows
+            ->groupBy(fn ($enrollment) => $enrollment->class->section->gradeLevel->id)
+            ->map(fn (Collection $gradeEnrollments): array => [
+                'name' => $gradeEnrollments->first()->class->section->gradeLevel->name,
+                'count' => $gradeEnrollments->count(),
+                'level' => $gradeEnrollments->first()->class->section->gradeLevel->level,
+            ])
+            ->sortBy('level')
+            ->values()
+            ->all();
+
+        $slotsByGrade = $classes
+            ->groupBy(fn ($class) => $class->section->gradeLevel->id)
+            ->map(fn (Collection $gradeClasses): array => [
+                'name' => $gradeClasses->first()->section->gradeLevel->name,
+                'slots' => $gradeClasses->sum(fn ($class) => max(0, $class->capacity - $class->enrollments_count)),
+                'level' => $gradeClasses->first()->section->gradeLevel->level,
+            ])
+            ->filter(fn (array $grade): bool => $grade['slots'] > 0)
+            ->sortBy('level')
+            ->values()
+            ->all();
+
+        return [
+            'notYetEnrolledCount' => $students->count(),
+            'studentsByGrade' => $studentsByGrade,
+            'classesWithSlotsCount' => $classes
+                ->filter(fn ($class) => $class->enrollments_count < $class->capacity)
+                ->count(),
+            'classesByGrade' => $classesByGrade,
+            'myEnrollmentsCount' => $myEnrollmentRows->count(),
+            'myEnrollmentsByGrade' => $myEnrollmentsByGrade,
+            'availableSlots' => $classes->sum(fn ($class) => max(0, $class->capacity - $class->enrollments_count)),
+            'slotsByGrade' => $slotsByGrade,
+        ];
+    }
+
+    /**
+     * Newest school-year profile of a student, used to place them by grade level.
+     */
+    private function latestProfile($student): ?\App\Models\StudentProfile
+    {
+        return $student->profiles->sortByDesc('school_year_id')->first();
     }
 
     /**

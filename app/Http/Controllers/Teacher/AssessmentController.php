@@ -16,6 +16,7 @@ use App\Models\SchoolYear;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
+use App\Services\Assessment\AssessmentIndexViewData;
 use App\Services\AssessmentWeightService;
 use App\Services\QuarterLockService;
 use Illuminate\Http\JsonResponse;
@@ -26,7 +27,8 @@ class AssessmentController extends Controller
 {
     public function __construct(
         private QuarterLockService $quarterLockService,
-        private AssessmentWeightService $assessmentWeightService
+        private AssessmentWeightService $assessmentWeightService,
+        private AssessmentIndexViewData $viewData,
     ) {}
 
     private const DEFAULT_ASSESSMENT_COUNTS = [
@@ -223,6 +225,8 @@ class AssessmentController extends Controller
             ? (int) $request->input('highlight_student')
             : null;
 
+        $assessmentTypeWeights = $this->assessmentWeightService->getDecimalWeights($class, $selectedSubject->id);
+
         return view('teacher.assessments.index', [
             'class' => $class,
             'subjects' => $subjects,
@@ -231,11 +235,21 @@ class AssessmentController extends Controller
             'assessments' => $assessments,
             'highlightStudentId' => $highlightStudentId,
             'fixedAssessmentCounts' => self::DEFAULT_ASSESSMENT_COUNTS,
-            'assessmentTypeWeights' => $this->assessmentWeightService->getDecimalWeights($class, $selectedSubject->id),
+            'assessmentTypeWeights' => $assessmentTypeWeights,
             'assessmentTypePercentages' => $this->assessmentWeightService->getPercentageWeights($class, $selectedSubject->id),
             'assessmentTypeLabels' => self::ASSESSMENT_TYPE_LABELS,
             'activeQuarter' => $activeQuarter,
             'quarterLocks' => $quarterLocks,
+            'areAllQuartersLocked' => $this->viewData->areAllQuartersLocked($quarterLocks),
+            'studentsGroupedByGender' => $this->viewData->studentsGroupedByGender($studentsData),
+            'genderGroupLabels' => AssessmentIndexViewData::GENDER_GROUP_LABELS,
+            'assessmentsPageData' => $this->viewData->pageData(
+                $class,
+                $selectedSubject,
+                $quarterLocks,
+                $assessmentTypeWeights,
+                $highlightStudentId,
+            ),
         ]);
     }
 

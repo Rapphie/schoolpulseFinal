@@ -1,5 +1,7 @@
 @extends('base')
 
+<x-vendor-scripts datatables />
+
 @section('title', 'Manage Grade Levels')
 
 @section('content')
@@ -133,6 +135,3 @@
 @push('scripts')
     @vite('resources/js/pages/auto/admin-grade-levels-index.js')
 @endpush
-
-
-<x-vendor-scripts datatables />

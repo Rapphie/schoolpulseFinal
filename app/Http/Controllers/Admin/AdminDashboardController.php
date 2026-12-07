@@ -14,6 +14,7 @@ use App\Models\Schedule;
 use App\Models\SchoolYear;
 use App\Models\SchoolYearQuarter;
 use App\Models\Teacher;
+use App\Services\Admin\DashboardWarningService;
 use App\Services\QuarterLockService;
 use App\Support\AdminViewSchoolYear;
 use Carbon\Carbon;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\DB;
 
 class AdminDashboardController extends Controller
 {
-    public function dashboard()
+    public function dashboard(DashboardWarningService $dashboardWarnings)
     {
         $schoolYears = SchoolYear::query()
             ->select(['id', 'name', 'start_date', 'end_date', 'is_active', 'is_promotion_open'])
@@ -200,7 +201,15 @@ class AdminDashboardController extends Controller
             );
         }
 
+        $viewSchoolYearId = AdminViewSchoolYear::id();
+
         return view('admin.dashboard', [
+            'warnings' => $dashboardWarnings->warnings(
+                $schoolYears,
+                $activeSchoolYear,
+                $realActiveSchoolYear,
+                $viewSchoolYearId,
+            ),
             'enrolledStudents' => $enrolledStudents,
             'teacherCount' => $metrics['teacherCount'],
             'sectionCount' => $metrics['sectionCount'],
